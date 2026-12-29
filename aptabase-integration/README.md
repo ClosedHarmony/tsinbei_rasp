@@ -77,8 +77,10 @@ The fork's only native module is `ohos/`.
 
 ## Verified
 
-* On a clone of `aptabase_flutter` at `3d07393` with a `path:` dependency: `flutter pub get`
-  resolves, `flutter test` 18/18 (15 existing + 3 new), `flutter analyze` no error / warning.
+* Applied to the fork with the git dependency (`-RaspRef v0.1.0`): `flutter pub get` fetches
+  `tsinbei_rasp 0.1.0` from GitHub, `flutter test` 18/18 (15 existing + 3 new), `flutter
+  analyze` no error / warning. The fork's `main` carries the integration as of `2772b45`
+  (`aptabase_flutter 0.6.0`).
 * `apply.ps1` run twice: the second run patches nothing; patched files keep CRLF.
 * A real HarmonyOS build of an app that depends on the merged fork has not been run yet; make
   that the first smoke test after switching.
