@@ -1,0 +1,78 @@
+group 'com.tsinbei.rasp.flutter'
+version '1.0-SNAPSHOT'
+
+buildscript {
+    // AGP 9+ has built-in Kotlin, which registers the `kotlin` extension and rejects the Kotlin Gradle Plugin.
+    // Apply the plugin only when nothing provides Kotlin yet (AGP 8, or AGP 9 with android.builtInKotlin=false).
+    // Not written as `apply plugin:`: Flutter flags plugins whose build file has that line, even a conditional one.
+    ext.kotlin_version = '2.1.0'
+    repositories {
+        google()
+        mavenCentral()
+    }
+
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.8.1'
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+    }
+}
+
+rootProject.allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+if (project.extensions.findByName('kotlin') == null) {
+    pluginManager.apply('org.jetbrains.kotlin.android')
+}
+apply plugin: 'com.android.library'
+
+android {
+    if (project.android.hasProperty("namespace")) {
+        namespace("com.tsinbei.rasp.flutter")
+    }
+
+    compileSdk 36
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main.java.srcDirs += 'src/main/kotlin'
+        // librasp_core.so per ABI, produced by ../../../build-android.ps1 (cargo-ndk).
+        main.jniLibs.srcDirs += 'src/main/jniLibs'
+    }
+
+    defaultConfig {
+        minSdkVersion 23
+        consumerProguardFiles 'consumer-proguard-rules.pro'
+    }
+
+    buildTypes {
+        release {
+            proguardFiles 'proguard-rules.pro'
+        }
+    }
+
+    lintOptions {
+        disable 'InvalidPackage'
+    }
+}
+
+// Works with both built-in Kotlin and the Kotlin Gradle Plugin (2.0+)
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+dependencies {
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.lifecycle:lifecycle-runtime:2.8.7'
+    implementation 'androidx.annotation:annotation:1.8.2'
+}

@@ -1,0 +1,19 @@
+# Tool caches and generated files. The prebuilt detection cores (jniLibs/, prebuilt/,
+# the xcframeworks) are deliberately NOT ignored: they are vendored so that apps depending
+# on this package need no Rust toolchain. See "Build" in README.md.
+**/.dart_tool/
+**/build/
+**/pubspec.lock
+rust/rasp-core/target/
+
+# Xcode / CocoaPods
+**/Pods/
+**/ephemeral/
+**/xcuserdata/
+*.xcuserstate
+
+# Editors
+.idea/
+.vscode/
+*.iml
+*.swp

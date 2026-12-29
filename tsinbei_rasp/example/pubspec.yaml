@@ -1,0 +1,23 @@
+name: tsinbei_rasp_example
+description: "Minimal integration of the freeRASP fork (Android, iOS, desktop) with optional Aptabase forwarding."
+publish_to: "none"
+version: 1.0.0
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  tsinbei_rasp:
+    path: ../
+  aptabase_rasp:
+    path: ../../aptabase_rasp
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
