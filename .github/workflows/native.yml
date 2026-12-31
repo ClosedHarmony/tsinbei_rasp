@@ -28,13 +28,22 @@ jobs:
           bash build-desktop.sh
           bash build-ios.sh
           echo "DYLD_LIBRARY_PATH=$(dirname "$(find tsinbei_rasp/macos -name librasp_core.dylib -print -quit | xargs realpath)")" >> "$GITHUB_ENV"
+      - name: Stage only artifacts built for this runner
+        shell: bash
+        run: |
+          mkdir -p dist/prebuilt/{arm64,x64}
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Windows-*) cp tsinbei_rasp/prebuilt/arm64/rasp_core.dll dist/prebuilt/arm64/; cp tsinbei_rasp/prebuilt/x64/rasp_core.dll dist/prebuilt/x64/ ;;
+            Linux-ARM64) cp tsinbei_rasp/prebuilt/arm64/librasp_core.so dist/prebuilt/arm64/ ;;
+            Linux-X64) cp tsinbei_rasp/prebuilt/x64/librasp_core.so dist/prebuilt/x64/ ;;
+            macOS-*) mkdir -p dist/ios/tsinbei_rasp dist/macos; cp -R tsinbei_rasp/ios/tsinbei_rasp/rasp_core.xcframework dist/ios/tsinbei_rasp/; cp -R tsinbei_rasp/macos/rasp_core.xcframework dist/macos/ ;;
+            *) exit 1 ;;
+          esac
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.runner }}
           if-no-files-found: error
-          path: |
-            tsinbei_rasp/prebuilt/**
-            tsinbei_rasp/**/rasp_core.xcframework/**
+          path: dist
       - uses: subosito/flutter-action@v2
         if: runner.arch != 'ARM64' || runner.os == 'macOS'
         with:
@@ -63,3 +72,28 @@ jobs:
         with:
           name: android
           path: tsinbei_rasp/android/src/main/jniLibs
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: tsinbei_rasp
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+          path: tsinbei_rasp/android/src/main/jniLibs
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -Fx "version: ${GITHUB_REF_NAME#v}" tsinbei_rasp/pubspec.yaml
+          test -s tsinbei_rasp/ohos/libs/arm64-v8a/librasp_core.so
+          tar czf sdk.tar.gz tsinbei_rasp README*.md LICENSE THIRD-PARTY-NOTICES.md
+          sha256sum sdk.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes sdk.tar.gz SHA256SUMS

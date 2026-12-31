@@ -27,8 +27,8 @@ Run `cargo test --locked --manifest-path rust/rasp-core/Cargo.toml` and `flutter
 
 | Platform | Build | Local verification |
 |---|---|---|
-| Windows | `./build-desktop.ps1 -Targets x86_64-pc-windows-msvc` | x64 Flutter + DLL, ARM64 needs MSVC ARM64 libraries |
-| Linux | `bash build-desktop.sh` | x64 Rust ABI under WSL, no GTK app run |
+| Windows | `./build-desktop.ps1` | x64 Flutter + DLL, ARM64 cross-built in CI, no ARM64 device test |
+| Linux | `bash build-desktop.sh` | x64 Flutter + SO in CI, ARM64 Rust ABI in CI, no GTK app run |
 | Android | `./build-android.ps1` with cargo-ndk | 3 ABIs and Kotlin compilation, no device proof test |
 | iOS / macOS | `bash build-ios.sh` / `bash build-desktop.sh` on Mac | Build XCFrameworks before use, no local Xcode run |
 | HarmonyOS NEXT | `./build-ohos.ps1` then build the HAR in a Flutter OHOS host | ARM64 Rust + ArkTS HAR compiled, no device run. Shared Unix probes are limited by sandbox access. Use `DesktopConfig.expectedSigner` for the bundle certificate SHA-256 fingerprint. |

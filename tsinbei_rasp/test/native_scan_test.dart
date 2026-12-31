@@ -11,6 +11,9 @@ void main() {
 
   test('bundled native library reports an incorrect executable pin', () async {
     final engine = Rasp.instance;
+    final live = <RaspEvent>[];
+    final findings = engine.liveEvents.listen(live.add);
+    addTearDown(findings.cancel);
     final states = <RaspHealth>[];
     final subscription = engine.healthChanges.listen(states.add);
     addTearDown(subscription.cancel);
@@ -19,6 +22,8 @@ void main() {
     await engine.start(
         RaspConfig(desktopConfig: DesktopConfig(expectedBinaryHash: '0' * 64)));
     expect(engine.health, RaspHealth.findings);
+    await Future<void>.delayed(Duration.zero);
+    expect(live.where((e) => e.reason == 'binary_hash_mismatch'), hasLength(1));
     expect(engine.lastScan!.events.any((e) => e.threat == Threat.appIntegrity),
         isTrue);
     expect(await engine.events.first, isA<RaspEvent>());
