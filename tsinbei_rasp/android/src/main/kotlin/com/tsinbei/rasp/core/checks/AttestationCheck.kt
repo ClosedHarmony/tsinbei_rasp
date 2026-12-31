@@ -15,9 +15,8 @@ import java.security.SecureRandom
 import java.security.cert.X509Certificate
 
 /**
- * Hardware-backed key attestation (Android 8+). The Keymaster extension carries the
- * kernel's own view of the boot chain — verified boot state, device locked flag, patch
- * levels — which user-land hooks cannot forge, plus whether the key lives in the TEE.
+ * Local Keymaster signals. Only a separate server can validate the certificate chain
+ * and bind the challenge to an authenticated operation.
  */
 internal object AttestationCheck : Check {
     private const val KEYSTORE = "AndroidKeyStore"
@@ -37,7 +36,10 @@ internal object AttestationCheck : Check {
     private data class RootOfTrust(val verifiedBootKey: String, val deviceLocked: Boolean, val verifiedBootState: Long)
 
     override fun run(ctx: RaspContext): List<RaspEvent> {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return emptyList()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            ctx.complete = false
+            return emptyList()
+        }
         val alias = "rasp_attestation_${System.nanoTime()}"
         val challenge = ByteArray(16).also { SecureRandom().nextBytes(it) }
         return try {
@@ -82,13 +84,13 @@ internal object AttestationCheck : Check {
     }
 
     private fun parse(ctx: RaspContext, chain: List<X509Certificate>, challenge: ByteArray): List<RaspEvent> {
-        val leaf = chain.firstOrNull() ?: return emptyList()
-        val ext = runCatching { leaf.getExtensionValue(KEY_DESCRIPTION_OID) }.getOrNull()
-            ?: return emptyList() // no attestation extension
+        require(chain.size >= 2)
+        val ext = requireNotNull(chain.first().getExtensionValue(KEY_DESCRIPTION_OID))
         val top = Der(ext)
-        val outer = top.read() ?: return emptyList()
+        val outer = requireNotNull(top.read())
         val kd = top.content(outer) // OCTET STRING wrapping the KeyDescription SEQUENCE
-        val seq = kd.read() ?: return emptyList()
+        val seq = requireNotNull(kd.read())
+        require(seq.isSequence)
         val d = kd.content(seq)
 
         // KeyDescription ::= SEQUENCE { attestationVersion, attestationSecurityLevel,
@@ -102,28 +104,32 @@ internal object AttestationCheck : Check {
         d.read() // uniqueId
         val softwareEnforced = d.read()
         val teeEnforced = d.read()
-        val lists = listOfNotNull(teeEnforced, softwareEnforced)
+        requireNotNull(attestedChallenge)
+        requireNotNull(attestationLevel)
+        requireNotNull(keymasterLevel)
+        val lists = listOf(requireNotNull(teeEnforced), requireNotNull(softwareEnforced))
 
         val facts = linkedMapOf<String, String>()
-        attestationLevel?.let { facts["attestationSecurityLevel"] = "$it" }
-        keymasterLevel?.let { facts["keymasterSecurityLevel"] = "$it" }
+        facts["attestationSecurityLevel"] = "$attestationLevel"
+        facts["keymasterSecurityLevel"] = "$keymasterLevel"
         facts["chainLength"] = "${chain.size}"
-        lists.firstNotNullOfOrNull { d.content(it).tag(TAG_ROOT_OF_TRUST) }
-            ?.let { facts["verifiedBootKey"] = d.content(it).rootOfTrust(d).verifiedBootKey }
         for (list in lists) {
             d.content(list).patchLevels(d).forEach { (k, v) -> facts.putIfAbsent(k, v) }
         }
 
-        val rootOfTrust = lists.firstNotNullOfOrNull { l ->
-            d.content(l).tag(TAG_ROOT_OF_TRUST)?.let { e -> d.content(e).rootOfTrust(d) }
-        } ?: return emptyList()
+        val rootOfTrust = d.content(teeEnforced).tag(TAG_ROOT_OF_TRUST)?.let { d.content(it).rootOfTrust(d) }
 
         val out = mutableListOf<RaspEvent>()
-        if (attestedChallenge != null && !attestedChallenge.contentEquals(challenge)) {
+        if (!attestedChallenge.contentEquals(challenge)) {
             out += ctx.event(Stage.CRITICAL, Threat.AppIntegrity, Severity.CRITICAL, "attestation_challenge_mismatch")
         }
-        if (attestationLevel == LEVEL_SOFTWARE) {
+        if (attestationLevel == LEVEL_SOFTWARE || keymasterLevel == LEVEL_SOFTWARE) {
+            ctx.complete = false
             out += ctx.event(Stage.CRITICAL, Threat.SecureHardwareNotAvailable, Severity.WARNING, "software_attestation", *facts.toList().toTypedArray())
+        }
+        if (rootOfTrust == null) {
+            ctx.complete = false
+            return out
         }
         if (!rootOfTrust.deviceLocked) {
             out += ctx.event(Stage.CRITICAL, Threat.Bootloader, Severity.WARNING, "bootloader_unlocked", *facts.toList().toTypedArray())
@@ -151,8 +157,8 @@ internal object AttestationCheck : Check {
         val first = read() ?: throw IllegalArgumentException("empty RootOfTrust")
         val r = if (first.isSequence) parent.content(first) else parent.let { Der(parent.bytes(first)) }
         val bootKey = r.read()?.let { parent.bytes(it) }?.let(::hex).orEmpty()
-        val locked = r.read()?.let { parent.bytes(it) }?.firstOrNull()?.let { it != 0.toByte() } ?: false
-        val state = r.read()?.let { parent.intValue(it) } ?: -1L
+        val locked = parent.bytes(requireNotNull(r.read())).single() != 0.toByte()
+        val state = parent.intValue(requireNotNull(r.read()))
         return RootOfTrust(bootKey, locked, state)
     }
 
@@ -174,11 +180,8 @@ internal object AttestationCheck : Check {
     }
 
     private fun hardwareBacked(ctx: RaspContext, alias: String): List<RaspEvent> {
-        val entry = runCatching { keyStore().getEntry(alias, null) as? KeyStore.PrivateKeyEntry }.getOrNull()
-            ?: return emptyList()
-        val info = runCatching {
-            KeyFactory.getInstance(entry.privateKey.algorithm, KEYSTORE).getKeySpec(entry.privateKey, KeyInfo::class.java) as KeyInfo
-        }.getOrNull() ?: return emptyList()
+        val entry = keyStore().getEntry(alias, null) as KeyStore.PrivateKeyEntry
+        val info = KeyFactory.getInstance(entry.privateKey.algorithm, KEYSTORE).getKeySpec(entry.privateKey, KeyInfo::class.java)
         val out = mutableListOf<RaspEvent>()
         if (!info.isInsideSecureHardware) {
             out += ctx.event(Stage.CRITICAL, Threat.SecureHardwareNotAvailable, Severity.WARNING, "key_not_hardware_backed")

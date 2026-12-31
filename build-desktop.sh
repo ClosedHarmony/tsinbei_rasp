@@ -31,6 +31,8 @@ case "$(uname -s)" in
       "$TARGET_DIR/aarch64-apple-darwin/release/librasp_core.dylib" \
       "$TARGET_DIR/x86_64-apple-darwin/release/librasp_core.dylib" \
       -output "$TMP/librasp_core.dylib"
+    install_name_tool -id '@rpath/librasp_core.dylib' "$TMP/librasp_core.dylib"
+    codesign --force --sign - "$TMP/librasp_core.dylib"
     XCF="$HERE/tsinbei_rasp/macos/rasp_core.xcframework"
     rm -rf "$XCF"
     xcodebuild -create-xcframework -library "$TMP/librasp_core.dylib" -headers include -output "$XCF"

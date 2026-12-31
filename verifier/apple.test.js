@@ -48,7 +48,7 @@ test('software P-256 assertion fixture exercises binding, expiration, signature 
   assert.throws(() => api.assertOperation(context, fixture(1)), /signCount/);
   assert.throws(() => api.assertOperation(context, { ...fixture(3), proof: input.proof }), /signature/);
   const expired = fixture(4);
-  db.exec('UPDATE apple_challenges SET expires = unixepoch()');
+  db.exec('UPDATE rasp_challenges SET expires = unixepoch()');
   assert.throws(() => api.assertOperation(context, expired), /challenge/);
   assert.equal(api.assertOperation(context, fixture(5)).signCount, 5);
 });

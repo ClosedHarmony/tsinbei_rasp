@@ -13,7 +13,8 @@ Bundles the Rust detection core of the freeRASP fork; the Dart side loads it thr
   s.source_files     = 'Classes/*.swift'
   s.dependency 'FlutterMacOS'
   s.platform         = :osx, '10.14'
-  s.vendored_frameworks = 'rasp_core.xcframework'
+  # CocoaPods does not accept an XCFramework containing a standalone dylib.
+  s.vendored_libraries = 'rasp_core.xcframework/macos-arm64_x86_64/librasp_core.dylib'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
   s.swift_version   = '5.0'
 end

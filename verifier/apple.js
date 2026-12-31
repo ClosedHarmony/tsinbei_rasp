@@ -1,16 +1,5 @@
-import { randomBytes, createHash } from 'node:crypto';
+import { challenges, digest, required } from './challenges.js';
 import { verifyAssertion, verifyAttestation } from 'node-app-attest';
-
-function required(value) {
-  if (typeof value !== 'string' || !value.trim() || value.length > 1024) {
-    throw new TypeError('Missing or invalid server context');
-  }
-  return value;
-}
-
-function digest(...values) {
-  return createHash('sha256').update(JSON.stringify(values.map(required))).digest('hex');
-}
 
 // Supply a dedicated autocommit SQLite connection. Scope comes from the authenticated host.
 export function appleVerifier(db, { teamIdentifier, bundleIdentifier }) {
@@ -21,29 +10,11 @@ export function appleVerifier(db, { teamIdentifier, bundleIdentifier }) {
       app TEXT, id TEXT, owner TEXT NOT NULL, pem TEXT NOT NULL, counter INTEGER NOT NULL,
       PRIMARY KEY(app, id)
     ) STRICT;
-    CREATE TABLE IF NOT EXISTS apple_challenges (
-      token TEXT PRIMARY KEY, binding TEXT NOT NULL, expires INTEGER NOT NULL
-    ) STRICT;
-    CREATE INDEX IF NOT EXISTS apple_expiry ON apple_challenges(expires);
   `);
-  const scope = ({ account, session, operation }, keyId) =>
-    digest(app, account, session, operation, keyId === undefined ? 'enroll' : 'assert',
-      keyId === undefined ? '-' : required(keyId));
-  function issue(context, keyId) {
-    const binding = scope(context, keyId);
-    const challenge = randomBytes(32);
-    db.prepare('DELETE FROM apple_challenges WHERE expires <= unixepoch()').run();
-    db.prepare('INSERT INTO apple_challenges VALUES (?, ?, unixepoch()+90)')
-      .run(digest(challenge.toString('base64')), binding);
-    return challenge;
-  }
+  const { issue, take } = challenges(db, 'apple', app);
   function consume(context, challenge, proof, keyId) {
-    if (!Buffer.isBuffer(proof) || !proof.length || proof.length > 65536 ||
-        !Buffer.isBuffer(challenge) || challenge.length !== 32) throw new Error('Invalid proof input');
-    const consumed = db.prepare(`DELETE FROM apple_challenges
-      WHERE token=? AND binding=? AND expires > unixepoch()`)
-      .run(digest(challenge.toString('base64')), scope(context, keyId));
-    if (consumed.changes !== 1) throw new Error('Invalid or expired challenge');
+    if (!Buffer.isBuffer(proof) || !proof.length || proof.length > 65536) throw new Error('Invalid proof input');
+    take(context, challenge, keyId);
   }
   function enroll(context, { challenge, proof, keyId }) {
     required(keyId);
