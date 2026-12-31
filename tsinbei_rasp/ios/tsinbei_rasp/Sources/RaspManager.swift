@@ -73,13 +73,15 @@ final class RaspManager {
         if phase != .critical {
             if let native = RaspCore.scan() { events += native } else { complete = false }
         }
-        // Swift-only checks touch UIKit / Keychain and run on the main thread; they are cheap.
-        let swiftChecks: [IosChecks.Check] = phase == .fast ? IosChecks.fast : phase == .critical ? IosChecks.critical : []
-        if !swiftChecks.isEmpty {
+        if phase == .critical {
+            // Key generation and Keychain I/O can block. Keep them off the UI thread.
+            let ctx = RaspContext(config: cfg, bundle: .main, defaults: .standard)
+            IosChecks.critical.forEach { events += $0(ctx) }
+        } else if phase == .fast {
             DispatchQueue.main.sync {
                 guard self.generation == session else { return }
                 let ctx = RaspContext(config: cfg, bundle: .main, defaults: .standard)
-                swiftChecks.forEach { events += $0(ctx) }
+                IosChecks.fast.forEach { events += $0(ctx) }
             }
         }
         if events.contains(where: { $0.reason == "keychain_unavailable" }) { complete = false }

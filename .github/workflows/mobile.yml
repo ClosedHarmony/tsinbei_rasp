@@ -1,6 +1,7 @@
 name: Mobile packaged scan
 on:
   workflow_dispatch:
+  pull_request:
   push:
     paths:
       - '.github/workflows/mobile.yml'
@@ -8,6 +9,8 @@ on:
       - 'tsinbei_rasp/ios/**'
       - 'tsinbei_rasp/android/**'
       - 'tsinbei_rasp/lib/**'
+      - 'tsinbei_rasp/example/pubspec.yaml'
+      - 'tsinbei_rasp/pubspec.yaml'
 permissions:
   contents: read
 jobs:

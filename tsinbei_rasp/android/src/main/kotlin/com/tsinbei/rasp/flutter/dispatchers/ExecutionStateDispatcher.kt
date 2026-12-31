@@ -31,6 +31,7 @@ internal object ExecutionStateDispatcher {
     }
 
     fun reset() {
+        mainHandler.removeCallbacksAndMessages(null)
         seen.clear()
         synchronized(cache) { cache.clear() }
     }

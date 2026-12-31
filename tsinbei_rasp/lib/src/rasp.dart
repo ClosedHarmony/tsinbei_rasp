@@ -640,13 +640,11 @@ class Rasp {
   /// Live events only. Analytics subscribers must not replay pre-consent data.
   Stream<RaspEvent> get liveEvents => _eventController.stream;
 
-  /// Full detection events (threat, severity, reason, details). Use this stream
-  /// for analytics forwarding; [onThreatDetected] stays available for the
-  /// freeRASP-style callback API.
+  /// Full local detection events. Analytics should subscribe to [liveEvents]
+  /// only while consent is active.
   ///
   /// Detections found before a listener attaches (the startup scan) are
-  /// buffered and replayed to every new listener, so attaching a sink after
-  /// `start` loses nothing — whether it is the first listener or a later one.
+  /// replayed to each new listener, up to the last 200 events in this session.
   Stream<RaspEvent> get events => Stream<RaspEvent>.multi((controller) {
         for (final event in List<RaspEvent>.of(_eventBuffer)) {
           controller.addSync(event);

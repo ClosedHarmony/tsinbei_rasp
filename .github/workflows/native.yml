@@ -62,13 +62,24 @@ jobs:
       - if: runner.arch != 'ARM64' || runner.os == 'macOS'
         working-directory: tsinbei_rasp
         run: flutter test --dart-define=RASP_NATIVE=true
-      - if: runner.os == 'macOS'
+      - name: Test the packaged Linux app without loader overrides
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        working-directory: tsinbei_rasp/example
+        run: |
+          unset LD_LIBRARY_PATH
+          sudo apt-get update -qq
+          sudo apt-get install -y libgtk-3-dev ninja-build xvfb xauth
+          flutter create --platforms=linux .
+          xvfb-run -a flutter test integration_test/desktop_test.dart -d linux
+      - name: Test the packaged macOS app without loader overrides
+        if: runner.os == 'macOS'
         working-directory: tsinbei_rasp/example
         run: |
           unset DYLD_LIBRARY_PATH
           flutter create --platforms=ios,macos .
           flutter test integration_test/desktop_test.dart -d macos
-      - if: always() && runner.os == 'macOS'
+      - name: Link iOS simulator app
+        if: always() && runner.os == 'macOS'
         working-directory: tsinbei_rasp/example
         run: |
           unset DYLD_LIBRARY_PATH

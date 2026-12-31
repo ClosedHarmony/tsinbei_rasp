@@ -82,6 +82,7 @@ internal class MethodCallHandler : MethodChannel.MethodCallHandler, LifecycleEve
             "stop" -> {
                 RaspManager.stop()
                 ThreatDispatcher.reset()
+                ExecutionStateDispatcher.reset()
                 result.success(null)
             }
             "addToWhitelist" -> addToWhitelist(call, result)

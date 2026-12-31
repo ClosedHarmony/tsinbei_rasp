@@ -86,6 +86,7 @@ enum IosChecks {
     /// App Store and TestFlight builds carry a signed receipt and no provisioning profile;
     /// sideloaded (AltStore, Sideloadly, TrollStore) builds carry `embedded.mobileprovision`.
     static func unofficialStore(_ ctx: RaspContext) -> [RaspEvent] {
+        guard ctx.config.isProd else { return [] }
         #if targetEnvironment(simulator)
         return []
         #else
@@ -113,7 +114,11 @@ enum IosChecks {
 
     /// Only answers once the app declares the schemes in `LSApplicationQueriesSchemes`.
     static func jailbreakURLSchemes(_ ctx: RaspContext) -> [RaspEvent] {
-        let open = jailbreakSchemes.filter { URL(string: $0).map { UIApplication.shared.canOpenURL($0) } ?? false }
+        let declared = Set(ctx.bundle.object(forInfoDictionaryKey: "LSApplicationQueriesSchemes") as? [String] ?? [])
+        let open = jailbreakSchemes.filter { value in
+            guard let url = URL(string: value), let scheme = url.scheme, declared.contains(scheme) else { return false }
+            return UIApplication.shared.canOpenURL(url)
+        }
         return open.isEmpty ? [] : [
             RaspEvent(threat: .privilegedAccess, severity: .critical, reason: "jailbreak_url_scheme",
                       details: ["schemes": open.joined(separator: ",")]),

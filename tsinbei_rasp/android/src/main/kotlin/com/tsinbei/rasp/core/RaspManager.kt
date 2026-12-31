@@ -81,16 +81,19 @@ internal object RaspManager {
     private val critical: List<Check> = listOf(AttestationCheck, DeviceBindingCheck)
     private val postponed: List<Check> = listOf(DebugCheck, HookCheck, ArtHookCheck, AdbRuntimeCheck, NativeScanCheck, MalwareScanCheck)
 
-    private val periodic = object : Runnable {
-        override fun run() {
-            if (!isRunning) return
-            if (resumed) runPhase(Stage.POSTPONED)
-            handler.postDelayed(this, PERIODIC_INTERVAL_MS)
-        }
+    private val periodic = Runnable { runPostponed(generation) }
+
+    private fun runPostponed(session: Long) {
+        if (!isRunning || session != generation || !resumed) return
+        runPhase(Stage.POSTPONED, session)
+        scheduleNext(session)
     }
 
-    init {
-        MalwareScanCheck.sink = { apps -> apps.forEach { app -> onMain { malwareSink?.invoke(app) } } }
+    private fun scheduleNext(session: Long) = onMain {
+        if (session == generation && isRunning && resumed) {
+            handler.removeCallbacks(periodic)
+            handler.postDelayed(periodic, PERIODIC_INTERVAL_MS)
+        }
     }
 
     fun start(context: Context, cfg: RaspConfig) {
@@ -105,16 +108,16 @@ internal object RaspManager {
         handler.post {
             if (session != generation) return@post
             complete = NativeCore.init(cfg.toNativeJson(withNtp = false).toString()) == 0
-            runPhase(Stage.FAST)
+            runPhase(Stage.FAST, session)
             if (session != generation) return@post
-            onMain { executionStateSink?.invoke(RaspExecutionStateEvent.FastChecksFinished.value) }
-            runPhase(Stage.CRITICAL)
+            onMain { if (session == generation) executionStateSink?.invoke(RaspExecutionStateEvent.FastChecksFinished.value) }
+            runPhase(Stage.CRITICAL, session)
             if (session != generation) return@post
-            onMain { executionStateSink?.invoke(RaspExecutionStateEvent.CriticalChecksFinished.value) }
-            runPhase(Stage.POSTPONED)
+            onMain { if (session == generation) executionStateSink?.invoke(RaspExecutionStateEvent.CriticalChecksFinished.value) }
+            runPhase(Stage.POSTPONED, session)
             if (session != generation) return@post
-            onMain { executionStateSink?.invoke(RaspExecutionStateEvent.PostponedChecksFinished.value) }
-            handler.postDelayed(periodic, PERIODIC_INTERVAL_MS)
+            onMain { if (session == generation) executionStateSink?.invoke(RaspExecutionStateEvent.PostponedChecksFinished.value) }
+            scheduleNext(session)
         }
     }
 
@@ -128,17 +131,18 @@ internal object RaspManager {
     /** Foreground again: re-run the postponed checks immediately instead of waiting for the timer. */
     fun resume() {
         resumed = true
-        if (isRunning) handler.post { runPhase(Stage.POSTPONED) }
+        handler.removeCallbacks(periodic)
+        if (isRunning) handler.post(periodic)
     }
 
     fun suspend() {
         resumed = false
+        handler.removeCallbacks(periodic)
     }
 
     /** Runs the checks of one phase on the worker thread and forwards every event. */
-    private fun runPhase(stage: String) {
-        val session = generation
-        if (!isRunning) return
+    private fun runPhase(stage: String, session: Long) {
+        if (!isRunning || generation != session) return
         val app = appContext ?: return
         val cfg = config ?: return
         if (stage == Stage.POSTPONED && NativeCore.init(cfg.toNativeJson(withNtp = true).toString()) != 0) complete = false
@@ -148,7 +152,13 @@ internal object RaspManager {
             Stage.CRITICAL -> critical
             else -> postponed
         }
-        val events = checks.flatMap { safely(stage, it, ctx) }
+        MalwareScanCheck.sink = { apps -> onMain {
+            if (session == generation) apps.forEach { malwareSink?.invoke(it) }
+        } }
+        val events = checks.flatMap {
+            if (generation != session) return
+            safely(stage, it, ctx)
+        }
         complete = complete && ctx.complete
         val healthy = complete
         onMain {

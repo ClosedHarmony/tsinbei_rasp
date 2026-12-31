@@ -43,6 +43,7 @@ internal object ThreatDispatcher {
 
     /** New session: forget what has been reported so far. */
     fun reset() {
+        mainHandler.removeCallbacksAndMessages(null)
         seen.clear()
         lastCallState.set(null)
         synchronized(threatCache) { threatCache.clear() }

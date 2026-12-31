@@ -26,9 +26,7 @@ class RaspConfig {
   final IOSConfig? iosConfig;
   final DesktopConfig? desktopConfig;
 
-  /// Kept for API compatibility with freeRASP. This fork reports to your own
-  /// Aptabase instance instead of Talsec's backend, so the address is unused
-  /// except as an optional operator contact attached to events.
+  /// Kept for API compatibility. The local engine sends no email or analytics.
   final String watcherMail;
   final bool isProd;
   /// External clock queries on Android and iOS are opt-in.
