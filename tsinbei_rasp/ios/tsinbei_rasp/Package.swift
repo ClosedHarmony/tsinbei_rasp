@@ -7,7 +7,7 @@ let package = Package(
         .iOS("15.0")
     ],
     products: [
-        .library(name: "tsinbei_rasp", targets: ["tsinbei_rasp"])
+        .library(name: "tsinbei-rasp", targets: ["tsinbei_rasp"])
     ],
     dependencies: [
         .package(name: "FlutterFramework", path: "../FlutterFramework")

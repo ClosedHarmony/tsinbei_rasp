@@ -1,4 +1,6 @@
 import Flutter
+import DeviceCheck
+import CryptoKit
 import UIKit
 
 /// Method channel `com.tsinbei.rasp/methods` and event channel `com.tsinbei.rasp/events`.
@@ -25,6 +27,46 @@ public class SwiftRaspPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         case "stop":
             RaspManager.shared.stop()
             result(nil)
+        case "appAttest":
+            guard let challenge = call.arguments as? FlutterStandardTypedData,
+                  (16...128).contains(challenge.data.count), DCAppAttestService.shared.isSupported else {
+                result(FlutterError(code: "unavailable", message: "App Attest unavailable", details: nil))
+                return
+            }
+            let hash = Data(SHA256.hash(data: challenge.data))
+            let service = DCAppAttestService.shared
+            service.generateKey { key, _ in
+                guard let key else {
+                    DispatchQueue.main.async { result(FlutterError(code: "key_failed", message: "App Attest key generation failed", details: nil)) }
+                    return
+                }
+                service.attestKey(key, clientDataHash: hash) { proof, _ in
+                    DispatchQueue.main.async {
+                        guard let proof else {
+                            result(FlutterError(code: "proof_failed", message: "App Attest proof unavailable", details: nil))
+                            return
+                        }
+                        result(["keyId": key, "proof": FlutterStandardTypedData(bytes: proof)])
+                    }
+                }
+            }
+        case "appAssertion":
+            guard let key = args["keyId"] as? String, !key.isEmpty,
+                  let challenge = args["challenge"] as? FlutterStandardTypedData,
+                  (16...128).contains(challenge.data.count), DCAppAttestService.shared.isSupported else {
+                result(FlutterError(code: "unavailable", message: "App Attest unavailable", details: nil))
+                return
+            }
+            let hash = Data(SHA256.hash(data: challenge.data))
+            DCAppAttestService.shared.generateAssertion(key, clientDataHash: hash) { proof, _ in
+                DispatchQueue.main.async {
+                    guard let proof else {
+                        result(FlutterError(code: "assertion_failed", message: "App assertion unavailable", details: nil))
+                        return
+                    }
+                    result(["keyId": key, "proof": FlutterStandardTypedData(bytes: proof)])
+                }
+            }
         case "blockScreenCapture":
             blockScreenCapture(enable: args["enable"] as? Bool, result: result)
         case "isScreenCaptureBlocked":

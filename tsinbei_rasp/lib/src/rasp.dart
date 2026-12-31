@@ -88,6 +88,36 @@ class Rasp {
   /// Initialize Rasp lazily/obtain current instance of Rasp.
   static Rasp get instance => _instance;
 
+  /// Enroll once per installation. Persist the server-accepted key ID in the
+  /// host and pass it back for assertions over new server challenges.
+  Future<T> attestApple<T>({
+    String? keyId,
+    required Future<Uint8List> Function() issueChallenge,
+    required Future<T> Function(String keyId, Uint8List proof) verifyOnServer,
+  }) async {
+    if (kIsWeb || !Platform.isIOS) {
+      throw UnsupportedPlatformException(message: 'iOS App Attest required');
+    }
+    final challenge = await issueChallenge();
+    if (challenge.length < 16 || challenge.length > 128) {
+      throw ArgumentError('Expected 16 to 128 challenge bytes');
+    }
+    final result = await _methodChannel.invokeMapMethod<String, Object>(
+      keyId == null ? 'appAttest' : 'appAssertion',
+      keyId == null ? challenge : {'keyId': keyId, 'challenge': challenge},
+    );
+    final id = result?['keyId'];
+    final proof = result?['proof'];
+    if (id is! String ||
+        id.isEmpty ||
+        (keyId != null && keyId != id) ||
+        proof is! Uint8List ||
+        proof.isEmpty) {
+      throw StateError('Missing or inconsistent App Attest response');
+    }
+    return verifyOnServer(id, proof);
+  }
+
   /// Sends DER certificates to a host-supplied backend. The ephemeral key is
   /// discarded. Only the backend can establish trust or grant access.
   Future<T> attestAndroid<T>({

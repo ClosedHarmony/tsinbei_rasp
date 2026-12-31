@@ -1,0 +1,4 @@
+module rasp_core {
+    header "rasp_core.h"
+    export *
+}

@@ -1,7 +1,7 @@
 # rasp_core.xcframework
 
 This directory holds the iOS build of the Rust core (`rust/rasp-core`), vendored by
-`tsinbei_rasp.podspec` and `Package.swift`. It is a build artefact and is **not** checked in.
+`tsinbei_rasp.podspec` and `Package.swift`. The device and simulator libraries are checked in.
 
 Generate it on macOS with:
 

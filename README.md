@@ -19,6 +19,8 @@ Read `engine.health` for the current state. A mobile `start` can return during `
 
 ## Evidence
 
+`attestApple` requires the App Attest entitlement and a supported iOS device. Supply a server-issued challenge and a `verifyOnServer` callback. Enroll once without `keyId`, then use the server-accepted key ID for assertions. The server verifies Apple's attestation chain, app identity, environment and challenge binding at enrollment, then verifies each assertion over the new challenge and enforces an increasing counter. Do not enroll on every launch. Neither adapter grants local privileges or supplies a hosted verifier.
+
 `isFresh` requires a completed scan within five minutes and a current `findings` or `noFindings` state. This local indicator cannot establish server trust. Mobile network time checks default to off. Supply up to three `mobileNtpHosts` to opt in. Drift comparisons use a process-local monotonic clock, so a previous process's timestamps are never restored.
 
 `attestAndroid(issueChallenge: ..., verifyOnServer: ...)` requests a 16–128 byte challenge from your host and passes a leaf-first DER certificate chain to your backend callback. The temporary key is deleted. This supplies no persistent proof of possession. On the server validate the chain against maintained trust anchors and revocation data, app package and signing identity, hardware security level and verified boot. Check freshness and atomically consume the challenge bound to account, session and action. Enforce authorization on that server. Missing proof stays unverified. No certificate or challenge belongs in analytics.
@@ -32,7 +34,7 @@ Run `cargo test --locked --manifest-path rust/rasp-core/Cargo.toml` and `flutter
 | Windows | `./build-desktop.ps1` | x64 Flutter + DLL, ARM64 cross-built in CI, no ARM64 device test |
 | Linux | `bash build-desktop.sh` | x64 Flutter + SO in CI, ARM64 Rust ABI in CI, no GTK app run |
 | Android | `./build-android.ps1` with cargo-ndk | 3 ABIs and Kotlin compilation, no device proof test |
-| iOS / macOS | `bash build-ios.sh` / `bash build-desktop.sh` on Mac | Build XCFrameworks before use, no local Xcode run |
+| iOS / macOS | `bash build-ios.sh` / `bash build-desktop.sh` on Mac | CI-built iOS ARM64, universal simulator and universal macOS XCFrameworks. No physical device validation |
 | HarmonyOS NEXT | `./build-ohos.ps1` then build the HAR in a Flutter OHOS host | ARM64 Rust + ArkTS HAR compiled, no device run. Shared Unix probes are limited by sandbox access. Use `DesktopConfig.expectedSigner` for the bundle certificate SHA-256 fingerprint. |
 | Web | No engine | Unsupported |
 
