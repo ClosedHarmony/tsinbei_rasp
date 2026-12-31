@@ -105,7 +105,7 @@ extern "C" {
         task: mach2::mach_types::task_t,
         exception_mask: u32,
         masks: *mut u32,
-        masks_cnt: u32,
+        masks_cnt: *mut u32,
         old_handlers: *mut u32,
         old_behaviors: *mut u32,
         old_flavors: *mut u32,
@@ -132,7 +132,7 @@ pub(crate) fn exception_masks() -> Vec<u32> {
     let mut flavors = [0u32; 32];
     let mut count = 32u32;
     let kr = unsafe {
-        task_get_exception_ports(mach_task_self(), EXC_MASK_ALL, masks.as_mut_ptr(), count, handlers.as_mut_ptr(), behaviors.as_mut_ptr(), flavors.as_mut_ptr())
+        task_get_exception_ports(mach_task_self(), EXC_MASK_ALL, masks.as_mut_ptr(), &mut count, handlers.as_mut_ptr(), behaviors.as_mut_ptr(), flavors.as_mut_ptr())
     };
     if kr != 0 {
         return Vec::new();
@@ -143,7 +143,8 @@ pub(crate) fn exception_masks() -> Vec<u32> {
             mach_port_deallocate(mach_task_self(), *h);
         }
     }
-    masks.iter().take(count as usize).copied().filter(|m| *m != 0).collect()
+    masks.into_iter().zip(handlers).take(count as usize)
+        .filter_map(|(mask, handler)| (handler != 0 && mask != 0).then_some(mask)).collect()
 }
 
 /// Thread names through `task_threads` + `thread_info(THREAD_EXTENDED_INFO)`.
@@ -163,7 +164,9 @@ pub(crate) fn thread_names() -> Vec<String> {
         let mut n = (std::mem::size_of::<ThreadExtendedInfo>() / 4) as u32;
         let kr = unsafe { thread_info(thread, THREAD_EXTENDED_INFO, &mut info as *mut _ as *mut libc::c_void, &mut n) };
         if kr == 0 {
-            let name = unsafe { CStr::from_ptr(info.pth_name.as_ptr()) }.to_string_lossy().to_string();
+            let bytes = info.pth_name.map(|b| b as u8);
+            let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+            let name = String::from_utf8_lossy(&bytes[..end]).into_owned();
             if !name.is_empty() {
                 names.push(name);
             }
@@ -217,18 +220,22 @@ pub(crate) fn suspicious_load_commands(bundle_prefix: &str) -> Vec<String> {
         }
         // mach_header_64 / mach_header: ncmds at +16 (magic, cputype, cpusubtype, filetype)
         let ncmds = (header.add(16) as *const u32).read_unaligned();
+        let mut remaining = (header.add(20) as *const u32).read_unaligned() as usize;
         let is64 = (header as *const u32).read_unaligned() == 0xfeed_facf;
         let mut p = header.add(if is64 { 32 } else { 28 });
         for _ in 0..ncmds {
+            if remaining < 8 { break; }
             let cmd = (p as *const u32).read_unaligned();
             let size = (p.add(4) as *const u32).read_unaligned();
-            if size < 8 {
+            if size < 8 || size as usize > remaining {
                 break;
             }
-            if [LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LOAD_UPWARD_DYLIB].contains(&cmd) {
+            remaining -= size as usize;
+            if size >= 24 && [LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LOAD_UPWARD_DYLIB].contains(&cmd) {
                 let offset = (p.add(8) as *const u32).read_unaligned() as usize;
                 if offset >= 8 && offset < size as usize {
-                    let name = CStr::from_ptr(p.add(offset) as *const libc::c_char).to_string_lossy().to_string();
+                    let bytes = std::slice::from_raw_parts(p.add(offset), size as usize - offset);
+                    let name = String::from_utf8_lossy(bytes.split(|b| *b == 0).next().unwrap_or_default());
                     if let Some(reason) = classify(&name, bundle_prefix, &images) {
                         out.push(format!("{name} ({reason})"));
                     }
