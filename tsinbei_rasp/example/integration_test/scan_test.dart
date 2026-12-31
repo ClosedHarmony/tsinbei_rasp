@@ -49,17 +49,26 @@ void report(String line) {
 void main() {
   report('RASP_STAGE main');
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  var scansCompleted = false;
   if (Platform.isIOS) {
     // Let the platform initialize accessibility before testWidgets records its
     // baseline of outstanding handles. Keep the end-of-test check intact.
     setUpAll(() async {
-      runApp(const SizedBox.shrink());
-      await binding.waitUntilFirstFrameRasterized
-          .timeout(const Duration(seconds: 30));
+      // No WidgetTester is available to pump frames during setUpAll.
+      final previous = binding.framePolicy;
+      binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+      try {
+        runApp(const SizedBox.shrink());
+        await binding.waitUntilFirstFrameRasterized
+            .timeout(const Duration(seconds: 30));
+      } finally {
+        binding.framePolicy = previous;
+      }
       report('RASP_STAGE first frame semantics=${binding.semanticsEnabled}');
     });
     binding.allTestsPassed.future.then((passed) {
-      report('RASP_TEST_RESULT ${passed ? 'PASS' : 'FAIL'}');
+      // The binding can report success with no registered results if setup fails.
+      report('RASP_TEST_RESULT ${passed && scansCompleted ? 'PASS' : 'FAIL'}');
     });
   }
   testWidgets('native adapter checks the running bundle and can restart',
@@ -179,6 +188,7 @@ void main() {
       expect(engine.health, RaspHealth.stopped);
       expect(engine.isFresh, isFalse);
     }
+    scansCompleted = true;
   },
       semanticsEnabled: !Platform.isIOS,
       timeout: const Timeout(Duration(minutes: 40)));
