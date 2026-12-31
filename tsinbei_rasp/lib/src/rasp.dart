@@ -356,16 +356,15 @@ class Rasp {
     }
   }
 
-  /// Prevents the screen from being captured.
-  ///
-  /// This method secures current application screen, preventing screenshots
-  /// and screen recording. This protection is passive - instead of actively
-  /// blocking capture attempts, the captured content to appears black.
-  ///
-  /// **Limitation:** Behavior may vary across devices and Android
-  /// manufacturers.
+  /// Requests Android window protection. iOS can report capture events but
+  /// cannot guarantee capture prevention for a Flutter window.
   ///
   Future<void> blockScreenCapture({required bool enabled}) async {
+    if (kIsWeb || !Platform.isAndroid) {
+      if (!enabled) return;
+      throw const UnsupportedPlatformException(
+          message: 'Screen capture blocking requires Android');
+    }
     try {
       await _methodChannel
           .invokeMethod('blockScreenCapture', {'enable': enabled});
@@ -382,6 +381,7 @@ class Rasp {
   /// Returns `true` if screen capture protection is active, `false` otherwise.
   ///
   Future<bool> isScreenCaptureBlocked() async {
+    if (kIsWeb || !Platform.isAndroid) return false;
     try {
       final result =
           await _methodChannel.invokeMethod<bool>('isScreenCaptureBlocked');

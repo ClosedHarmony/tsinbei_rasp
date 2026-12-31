@@ -33,12 +33,14 @@ Run `cargo test --locked --manifest-path rust/rasp-core/Cargo.toml` and `flutter
 
 | Platform | Build | Local verification |
 |---|---|---|
-| Windows | `./build-desktop.ps1` | x64 Flutter + DLL, ARM64 cross-built in CI, no ARM64 device test |
-| Linux | `bash build-desktop.sh` | x64 Flutter + SO in CI, ARM64 Rust ABI in CI, no GTK app run |
+| Windows | `./build-desktop.ps1` | Packaged x64 Flutter app tested, ARM64 cross-built in CI, no ARM64 device test |
+| Linux | `bash build-desktop.sh` | Packaged x64 Flutter app tested under Xvfb, ARM64 Rust ABI in CI |
 | Android | `./build-android.ps1` with cargo-ndk | 3 ABIs built. API 35 x86_64 emulator detected a package mismatch across two starts. No hardware proof test |
 | macOS | `bash build-desktop.sh` on Mac | Universal dylib. Packaged Flutter app detected an executable hash mismatch on a macOS CI runner without DYLD_LIBRARY_PATH |
-| iOS | `bash build-ios.sh` on Mac | ARM64 device and universal simulator libraries built. No physical device validation |
-| HarmonyOS NEXT | `./build-ohos.ps1` then build the HAR in a Flutter OHOS host | ARM64 Rust + ArkTS HAR compiled, no device run. Shared Unix probes are limited by sandbox access. Use `DesktopConfig.expectedSigner` for the bundle certificate SHA-256 fingerprint. |
+| iOS | `bash build-ios.sh` on Mac | ARM64 device and universal simulator libraries built. Simulator app linked. No physical device validation |
+| HarmonyOS NEXT | `./build-ohos.ps1 -FlutterHar /path/to/flutter.har -OutputDirectory artifacts/ohos` | ARM64 Rust + unsigned release HAR compiled, no device run. Shared Unix probes are limited by sandbox access. Use `DesktopConfig.expectedSigner` for the bundle certificate SHA-256 fingerprint. |
 | Web | No engine | Unsupported |
 
-Release candidates should include the native workflow artifacts for the selected architectures. Review device results before tagging. A successful compile alone does not validate detection quality.
+The HAR build requires Windows PowerShell Core 7, `ohpm`, `hvigorw`, `OHOS_HOME` pointing to the OpenHarmony SDK directory and the Rust `aarch64-unknown-linux-ohos` target with the SDK linker and sysroot. The host provides `@ohos/flutter_ohos`. The [unsigned HAR](artifacts/ohos/tsinbei_rasp.har) excludes the Flutter runtime. CI checks its entry point and native library against the checkout. Review device results before tagging.
+
+`blockScreenCapture` requests Android window protection. iOS supports capture notifications only. Enabling blocking on other platforms throws `UnsupportedPlatformException`.

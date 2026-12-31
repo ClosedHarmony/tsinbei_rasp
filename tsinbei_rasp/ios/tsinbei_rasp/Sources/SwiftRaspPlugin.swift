@@ -68,9 +68,13 @@ public class SwiftRaspPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
                 }
             }
         case "blockScreenCapture":
-            blockScreenCapture(enable: args["enable"] as? Bool, result: result)
+            if args["enable"] as? Bool == false {
+                result(nil)
+            } else {
+                result(FlutterError(code: "unsupported-platform", message: "iOS does not support blocking capture of the entire app window", details: nil))
+            }
         case "isScreenCaptureBlocked":
-            isScreenCaptureBlocked(result: result)
+            result(false)
         case "storeExternalId":
             storeExternalId(data: args["data"] as? String, result: result)
         case "removeExternalId":
@@ -90,41 +94,6 @@ public class SwiftRaspPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         }
         RaspManager.shared.start(flutterConfig)
         result(nil)
-    }
-
-    private func blockScreenCapture(enable: Bool?, result: @escaping FlutterResult) {
-        guard let enableSafe = enable else {
-            result(FlutterError(code: "block-screen-capture-failure", message: "Couldn't process data.", details: nil))
-            return
-        }
-        getProtectedWindow { window in
-            if let window {
-                RaspManager.shared.blockScreenCapture(enable: enableSafe, window: window)
-                result(nil)
-            } else {
-                result(FlutterError(code: "block-screen-capture-failure", message: "No windows found to block screen capture", details: nil))
-            }
-        }
-    }
-
-    private func isScreenCaptureBlocked(result: @escaping FlutterResult) {
-        getProtectedWindow { window in
-            if window != nil {
-                result(RaspManager.shared.isScreenCaptureBlocked())
-            } else {
-                result(FlutterError(code: "is-screen-capture-blocked-failure", message: "Error while checking if screen capture is blocked", details: nil))
-            }
-        }
-    }
-
-    private func getProtectedWindow(completion: @escaping (UIWindow?) -> Void) {
-        DispatchQueue.main.async {
-            if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-                completion(windowScene.windows.first)
-            } else {
-                completion(nil)
-            }
-        }
     }
 
     private func storeExternalId(data: String?, result: @escaping FlutterResult) {

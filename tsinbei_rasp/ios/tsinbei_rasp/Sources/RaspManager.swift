@@ -134,42 +134,4 @@ final class RaspManager {
     func removeExternalId() { UserDefaults.standard.removeObject(forKey: IosChecks.Keys.externalId) }
     var externalId: String? { UserDefaults.standard.string(forKey: IosChecks.Keys.externalId) }
 
-    // MARK: screen capture blocking
-
-    private final class ScreenCaptureGuard {
-        static var field: UITextField?
-        static var canvas: CALayer?
-
-        /// Moves a secure text field's canvas layer on top of the window: the system blacks it
-        /// out in screenshots and recordings (public API, same technique as freeRASP).
-        static func setBlocked(_ blocked: Bool, window: UIWindow) {
-            if blocked {
-                guard field == nil else { return }
-                let view = UITextField()
-                view.isSecureTextEntry = true
-                view.isUserInteractionEnabled = false
-                window.addSubview(view)
-                window.sendSubviewToBack(view)
-                if let layer = view.layer.sublayers?.first {
-                    window.layer.addSublayer(layer)
-                    layer.frame = window.bounds
-                    canvas = layer
-                }
-                field = view
-            } else {
-                canvas?.removeFromSuperlayer()
-                canvas = nil
-                field?.removeFromSuperview()
-                field = nil
-            }
-        }
-
-        static var isBlocked: Bool { field != nil }
-    }
-
-    func blockScreenCapture(enable: Bool, window: UIWindow) {
-        ScreenCaptureGuard.setBlocked(enable, window: window)
-    }
-
-    func isScreenCaptureBlocked() -> Bool { ScreenCaptureGuard.isBlocked }
 }

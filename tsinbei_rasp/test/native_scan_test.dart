@@ -2,6 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tsinbei_rasp/tsinbei_rasp.dart';
 
 void main() {
+  test('desktop never claims window capture protection', () async {
+    final engine = Rasp.instance;
+    expect(await engine.isScreenCaptureBlocked(), isFalse);
+    await expectLater(engine.blockScreenCapture(enabled: true),
+        throwsA(isA<UnsupportedPlatformException>()));
+    await engine.blockScreenCapture(enabled: false);
+  });
   test('mobile network time checks require explicit hosts', () {
     expect(RaspConfig.fromJson({}).mobileNtpHosts, isEmpty);
     final config = RaspConfig(mobileNtpHosts: ['time.example.org']);

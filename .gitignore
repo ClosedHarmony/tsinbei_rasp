@@ -5,6 +5,7 @@
 **/build/
 **/pubspec.lock
 rust/rasp-core/target/
+/dist/
 
 # Xcode / CocoaPods
 **/Pods/
