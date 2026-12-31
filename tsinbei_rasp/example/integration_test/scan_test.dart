@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tsinbei_rasp/tsinbei_rasp.dart';
@@ -28,6 +29,14 @@ void main() {
   report('RASP_STAGE main');
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   if (Platform.isIOS) {
+    // Let the platform initialize accessibility before testWidgets records its
+    // baseline of outstanding handles. Keep the end-of-test check intact.
+    setUpAll(() async {
+      runApp(const SizedBox.shrink());
+      await binding.waitUntilFirstFrameRasterized
+          .timeout(const Duration(seconds: 30));
+      report('RASP_STAGE first frame semantics=${binding.semanticsEnabled}');
+    });
     binding.allTestsPassed.future.then((passed) {
       report('RASP_TEST_RESULT ${passed ? 'PASS' : 'FAIL'}');
     });
@@ -149,5 +158,7 @@ void main() {
       expect(engine.health, RaspHealth.stopped);
       expect(engine.isFresh, isFalse);
     }
-  }, timeout: const Timeout(Duration(minutes: 40)));
+  },
+      semanticsEnabled: !Platform.isIOS,
+      timeout: const Timeout(Duration(minutes: 40)));
 }
