@@ -1,20 +1,41 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tsinbei_rasp/tsinbei_rasp.dart';
 
+// procfs reports a zero file length. readAsStringSync would allocate two
+// 64 KiB blocks per sample, including the final read to detect EOF.
+final _statusBuffer = Uint8List(4096);
+final _rssLine = RegExp(r'^VmRSS:\s+(\d+)\s+kB$', multiLine: true);
+
+int androidRssBytes() {
+  final file = File('/proc/self/status').openSync();
+  try {
+    var used = 0;
+    while (used < _statusBuffer.length) {
+      final count = file.readIntoSync(_statusBuffer, used);
+      if (count == 0) break;
+      used += count;
+      final rss =
+          _rssLine.firstMatch(String.fromCharCodes(_statusBuffer, 0, used));
+      if (rss != null) return int.parse(rss[1]!) * 1024;
+    }
+    throw StateError('Missing kernel RSS sample');
+  } finally {
+    file.closeSync();
+  }
+}
+
 // Android may use 16 KiB pages. Read the kernel's KiB measurement directly
 // instead of relying on the page-size conversion in the Dart runtime.
 Map<String, int> memorySample() {
   final dartRss = ProcessInfo.currentRss;
   if (!Platform.isAndroid) return {'rssBytes': dartRss};
-  final status = File('/proc/self/status').readAsStringSync();
-  final rss = RegExp(r'VmRSS:\s+(\d+)\s+kB').firstMatch(status);
-  if (rss == null) throw StateError('Missing kernel RSS sample');
-  return {'rssBytes': int.parse(rss[1]!) * 1024, 'dartRssBytes': dartRss};
+  return {'rssBytes': androidRssBytes(), 'dartRssBytes': dartRss};
 }
 
 void report(String line) {
