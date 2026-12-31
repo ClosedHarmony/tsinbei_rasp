@@ -1,7 +1,43 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tsinbei_rasp/src/rasp.dart' show createRaspForTesting;
 import 'package:tsinbei_rasp/tsinbei_rasp.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('unavailable or malformed bundle signer preserves native findings',
+      () async {
+    const channel = MethodChannel('com.tsinbei.rasp/methods');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final engine = createRaspForTesting(
+        channel, const EventChannel('events'), const EventChannel('execution'),
+        usesBundleSigner: true);
+    addTearDown(engine.stop);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final config = RaspConfig(
+        desktopConfig: DesktopConfig(
+            expectedBinaryHash: '0' * 64, expectedSigner: 'a' * 64));
+    for (final value in [null, 'z' * 64, 'b' * 64]) {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (value == null) throw PlatformException(code: 'unavailable');
+        return value;
+      });
+      final reasons = <String>[];
+      final subscription =
+          engine.liveEvents.listen((e) => reasons.add(e.reason));
+      await engine.start(config);
+      await Future<void>.delayed(Duration.zero);
+      await subscription.cancel();
+      expect(reasons, contains('binary_hash_mismatch'));
+      final mismatch = value == 'b' * 64;
+      expect(reasons.contains('bundle_signer_mismatch'), mismatch);
+      expect(
+          engine.health, mismatch ? RaspHealth.findings : RaspHealth.degraded);
+      expect(engine.isFresh, mismatch);
+      engine.stop();
+    }
+  }, skip: !const bool.fromEnvironment('RASP_NATIVE'));
   test('desktop never claims window capture protection', () async {
     final engine = Rasp.instance;
     expect(await engine.isScreenCaptureBlocked(), isFalse);

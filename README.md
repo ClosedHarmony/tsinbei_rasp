@@ -1,5 +1,9 @@
 # Tsinbei RASP
 
+## Startup health
+
+Await `Rasp.instance.start(config)` and inspect `health`. Unsupported platforms report `unsupported`. On OHOS and desktop, a missing library, rejected initialization or failed scan reports `failed` and lets the host continue. A configured OHOS signer query that fails, times out after three seconds or returns malformed data yields `degraded` if the scan completes. A valid mismatched fingerprint emits `bundle_signer_mismatch`. Android and iOS configuration errors can still throw. Dart cannot recover from a native process crash. Enforce sensitive operations on the server.
+
 ## Measuring a local build
 
 From the repository root, run `python tools/benchmark.py tsinbei_rasp/prebuilt/x64/rasp_core.dll` on Windows or `python3 tools/benchmark.py tsinbei_rasp/prebuilt/x64/librasp_core.so` on Linux. Use the library matching your Python architecture. The JSON records library loading and initialization, first scan, 30 warm scans, CPU time and process RSS in bytes. Timings include FFI and JSON decoding. The test checks a matching Python executable hash and an intentionally incorrect one. These measurements include the host process and do not measure app launch time or battery use.

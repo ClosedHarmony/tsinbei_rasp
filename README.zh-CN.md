@@ -1,5 +1,7 @@
 # Tsinbei RASP 接入
 
+等待 `Rasp.instance.start(config)` 后检查 `health`。平台未适配时为 `unsupported`。OHOS 和桌面端缺少动态库、初始化被拒绝或扫描失败时为 `failed`，宿主可继续启动。配置 OHOS 签名校验后，查询失败、超过 3 秒或返回格式无效时，若其余扫描完成则为 `degraded`。有效指纹不匹配会产生 `bundle_signer_mismatch`。Android 和 iOS 配置错误仍可能抛出异常。Dart 无法恢复原生进程崩溃，敏感操作应由服务端授权。
+
 在仓库根目录运行 `python tools/benchmark.py tsinbei_rasp/prebuilt/x64/rasp_core.dll`（Windows）或 `python3 tools/benchmark.py tsinbei_rasp/prebuilt/x64/librasp_core.so`（Linux），库架构需与 Python 一致。脚本检查正确和错误的可执行文件哈希，输出加载初始化、首次扫描、30 次热扫描的耗时分布、进程 CPU 时间和常驻内存。计时含 FFI 和 JSON 解析，不能据此推断应用冷启动或耗电。
 
 生成 Android 或 iOS 示例宿主后，在示例目录运行 `flutter test integration_test/scan_test.dart -d DEVICE_ID --dart-define=SCAN_RUNS=10 -r expanded`。每条 `RASP_SAMPLE` 包含从调用开始到启动返回和健康状态确定的微秒数、进程常驻内存字节数及原因码。测试故意使用错误应用标识，各轮共用一个进程。

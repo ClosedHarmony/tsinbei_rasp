@@ -29,9 +29,11 @@ enum RaspHealth {
 Rasp createRaspForTesting(
   MethodChannel methodChannel,
   EventChannel eventChannel,
-  EventChannel executionStateChannel,
-) =>
-    Rasp._(methodChannel, eventChannel, executionStateChannel);
+  EventChannel executionStateChannel, {
+  bool? usesBundleSigner,
+}) =>
+    Rasp._(methodChannel, eventChannel, executionStateChannel,
+        usesBundleSigner: usesBundleSigner);
 
 /// A class which maintains all security related operations.
 ///
@@ -56,8 +58,12 @@ class Rasp {
   Rasp._(
     this._methodChannel,
     this._eventChannel,
-    this._executionStateChannel,
-  );
+    this._executionStateChannel, {
+    bool? usesBundleSigner,
+  }) : _usesBundleSigner = usesBundleSigner ??
+            (!kIsWeb && Platform.operatingSystem == 'ohos');
+
+  final bool _usesBundleSigner;
 
   /// Named channel used to communicate with platform plugins.
   ///
@@ -290,7 +296,8 @@ class Rasp {
     return _onRaspExecutionState!;
   }
 
-  /// Starts freeRASP with configuration provided in [config].
+  /// Starts detection. Inspect [health] after awaiting this call. Missing FFI
+  /// libraries and failed native scans leave the engine in [RaspHealth.failed].
   ///
   /// Throws a [ConfigurationException] when the config for the current
   /// platform is missing, or a [RaspException] when the start fails.
@@ -328,8 +335,9 @@ class Rasp {
             ? RaspHealth.unsupported
             : RaspHealth.failed);
         await _mobile?.cancel();
-        _mobile = null;
+        if (generation == _generation) _mobile = null;
       }
+      if (_isDesktop || e is UnsupportedPlatformException) return;
       if (e is PlatformException) throw RaspException.fromPlatformException(e);
       rethrow;
     }
@@ -689,18 +697,21 @@ class Rasp {
       throw StateError('Native RASP library missing');
     }
     binding.init(config.desktopConfig ?? DesktopConfig());
-    if (Platform.operatingSystem == 'ohos') {
+    if (_usesBundleSigner) {
       final expected = config.desktopConfig?.expectedSigner;
       if (expected != null) {
         String normalize(String s) => s.replaceAll(':', '').toLowerCase();
-        if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(normalize(expected))) {
+        final fingerprint = RegExp(r'^[0-9a-f]{64}$');
+        if (!fingerprint.hasMatch(normalize(expected))) {
           throw ArgumentError(
               'Expected a SHA-256 signing certificate fingerprint');
         }
         try {
-          final signer = await _methodChannel.invokeMethod<String>('signer');
+          final signer = await _methodChannel
+              .invokeMethod<String>('signer')
+              .timeout(const Duration(seconds: 3));
           if (generation != _generation) return;
-          if (signer == null || normalize(signer).length != 64) {
+          if (signer == null || !fingerprint.hasMatch(normalize(signer))) {
             _degraded = true;
           } else if (normalize(signer) != normalize(expected)) {
             _emit(RaspEvent(
