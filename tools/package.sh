@@ -14,6 +14,7 @@ for path in prebuilt/{x64,arm64}/{rasp_core.dll,librasp_core.so} \
     ohos/libs/arm64-v8a/librasp_core.so; do
   test -s "tsinbei_rasp/$path" || { echo "Missing $path" >&2; exit 1; }
 done
+python3 tools/check-native.py tsinbei_rasp
 tar --exclude=.dart_tool --exclude=build --exclude=ephemeral --exclude=Pods -czf "$out/sdk.tar.gz" tsinbei_rasp README*.md LICENSE THIRD-PARTY-NOTICES.md
 tar -czf "$out/verifier.tar.gz" verifier/{*.js,package.json,package-lock.json,README.md} LICENSE
 cp artifacts/ohos/tsinbei_rasp.har "$out/"

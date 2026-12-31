@@ -13,11 +13,12 @@ else
   apk=build/app/outputs/flutter-apk/app-debug.apk
   tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
   host=$("$(dirname "$tools")/aapt" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
-  digest=$("$tools" verify --print-certs "$apk" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')
-  [[ $digest =~ ^[a-fA-F0-9]{64}$ ]]
+  # Build Tools 37 uses a scheme prefix (V2 Signer:) instead of Signer #1.
+  digest=$("$tools" verify --print-certs "$apk" | awk '/^(Signer #1|V[0-9.]+ Signer:) certificate SHA-256 digest:/ {print $NF}' | sort -u)
+  [[ $digest =~ ^[a-fA-F0-9]{64}$ ]] || { echo 'Expected one debug APK certificate SHA-256 digest' >&2; exit 1; }
   pin=$(printf '%s' "$digest" | xxd -r -p | openssl base64 -A)
 fi
-[[ $host =~ ^[[:alnum:]_.-]+$ ]]
+[[ $host =~ ^[[:alnum:]_.-]+$ ]] || { echo 'Unable to identify the generated host' >&2; exit 1; }
 extract_samples() {
   tr -d '\r' < scan.log | sed -nE 's/^.*RASP_(SAMPLE|SOAK) (\{.*\})$/\2/p' > scan-samples.jsonl
 }

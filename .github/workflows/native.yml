@@ -49,6 +49,9 @@ jobs:
           rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
           bash build-desktop.sh
           bash build-ios.sh
+          lipo tsinbei_rasp/ios/tsinbei_rasp/rasp_core.xcframework/ios-arm64/librasp_core.a -verify_arch arm64
+          lipo tsinbei_rasp/ios/tsinbei_rasp/rasp_core.xcframework/ios-arm64_x86_64-simulator/librasp_core_sim.a -verify_arch arm64 x86_64
+          lipo tsinbei_rasp/macos/rasp_core.xcframework/macos-arm64_x86_64/librasp_core.dylib -verify_arch arm64 x86_64
           echo "DYLD_LIBRARY_PATH=$(dirname "$(find tsinbei_rasp/macos -name librasp_core.dylib -print -quit | xargs realpath)")" >> "$GITHUB_ENV"
       - name: Measure desktop ABI with matching and incorrect executable pins
         if: runner.os != 'macOS'

@@ -12,6 +12,7 @@ on:
   push:
     paths:
       - '.github/workflows/mobile.yml'
+      - 'tools/mobile-check.sh'
       - 'tsinbei_rasp/example/integration_test/**'
       - 'tsinbei_rasp/ios/**'
       - 'tsinbei_rasp/android/**'
