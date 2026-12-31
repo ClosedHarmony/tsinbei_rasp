@@ -32,7 +32,7 @@ final class ThreatDispatcher {
         lock.unlock()
         guard isNew else { return }
         if let listener {
-            DispatchQueue.main.async { listener(payload) }
+            listener(payload)
         } else {
             lock.lock()
             if cache.count < 256 { cache.append(payload) }
@@ -46,6 +46,6 @@ final class ThreatDispatcher {
         cache.removeAll()
         lock.unlock()
         guard let listener else { return }
-        DispatchQueue.main.async { pending.forEach { listener($0) } }
+        pending.forEach { listener($0) }
     }
 }

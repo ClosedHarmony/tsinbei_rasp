@@ -16,24 +16,21 @@ final class RaspManager {
     func start(_ cfg: FlutterRaspConfig) {
         stop()
         config = cfg
-        ThreatDispatcher.shared.reset()
-        ExecutionStateDispatcher.shared.reset()
         let session = generation
         registerObservers()
         queue.async {
             self.complete = RaspCore.initialize(configJson: cfg.toNativeConfig(withNtp: false)) == 0
-            self.runPhase(.fast, cfg, session)
-            ExecutionStateDispatcher.shared.dispatch(event: .fastChecksFinished)
-            self.runPhase(.critical, cfg, session)
-            ExecutionStateDispatcher.shared.dispatch(event: .criticalChecksFinished)
-            self.runPhase(.postponed, cfg, session)
-            ExecutionStateDispatcher.shared.dispatch(event: .postponedChecksFinished)
+            self.runPhase(.fast, cfg, session, .fastChecksFinished)
+            self.runPhase(.critical, cfg, session, .criticalChecksFinished)
+            self.runPhase(.postponed, cfg, session, .postponedChecksFinished)
             DispatchQueue.main.async { if session == self.generation { self.schedulePeriodic() } }
         }
     }
 
     func stop() {
         generation += 1
+        ThreatDispatcher.shared.reset()
+        ExecutionStateDispatcher.shared.reset()
         config = nil
         timer?.invalidate()
         timer = nil
@@ -68,7 +65,7 @@ final class RaspManager {
         }
     }
 
-    private func runPhase(_ phase: Phase, _ cfg: FlutterRaspConfig, _ session: Int) {
+    private func runPhase(_ phase: Phase, _ cfg: FlutterRaspConfig, _ session: Int, _ completion: RaspExecutionStates? = nil) {
         guard DispatchQueue.main.sync(execute: { self.generation == session }) else { return }
         var events = [RaspEvent]()
         // Rust core: images, ports, csops, jailbreak paths, injected threads, drift.
@@ -80,6 +77,7 @@ final class RaspManager {
         let swiftChecks: [IosChecks.Check] = phase == .fast ? IosChecks.fast : phase == .critical ? IosChecks.critical : []
         if !swiftChecks.isEmpty {
             DispatchQueue.main.sync {
+                guard self.generation == session else { return }
                 let ctx = RaspContext(config: cfg, bundle: .main, defaults: .standard)
                 swiftChecks.forEach { events += $0(ctx) }
             }
@@ -94,6 +92,7 @@ final class RaspManager {
             if phase == .postponed {
                 ThreatDispatcher.shared.dispatch(["type": "health", "complete": self.complete], key: "health")
             }
+            if let completion { ExecutionStateDispatcher.shared.dispatch(event: completion) }
         }
     }
 
@@ -115,12 +114,12 @@ final class RaspManager {
         observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.suspend()
         })
-        observers.append(center.addObserver(forName: UIApplication.userDidTakeScreenshotNotification, object: nil, queue: nil) { _ in
+        observers.append(center.addObserver(forName: UIApplication.userDidTakeScreenshotNotification, object: nil, queue: .main) { _ in
             // Every screenshot is its own event (the timestamp keeps it unique).
             ThreatDispatcher.shared.dispatch(RaspEvent(threat: .screenshot, severity: .warning, reason: "screenshot_taken",
                                                        details: ["at": "\(Int(Date().timeIntervalSince1970 * 1000))"], stage: "postponed"))
         })
-        observers.append(center.addObserver(forName: UIScreen.capturedDidChangeNotification, object: nil, queue: nil) { _ in
+        observers.append(center.addObserver(forName: UIScreen.capturedDidChangeNotification, object: nil, queue: .main) { _ in
             guard UIScreen.main.isCaptured else { return }
             ThreatDispatcher.shared.dispatch(RaspEvent(threat: .screenRecording, severity: .warning, reason: "screen_recording_active",
                                                        details: ["at": "\(Int(Date().timeIntervalSince1970 * 1000))"], stage: "postponed"))

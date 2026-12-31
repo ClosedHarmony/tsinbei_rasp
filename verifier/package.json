@@ -1,0 +1,10 @@
+{
+  "name": "@closedharmony/rasp-verifier",
+  "private": true,
+  "version": "0.2.0-dev.1",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "test": "node --test" },
+  "dependencies": { "node-app-attest": "2.2.0" },
+  "devDependencies": { "cbor2": "^2.4.1" }
+}

@@ -1,10 +1,10 @@
 Pod::Spec.new do |s|
   s.name             = 'tsinbei_rasp'
-  s.version          = '0.1.0'
+  s.version          = '0.2.0-dev.1'
   s.summary          = 'RASP SDK for iOS with a Rust detection core.'
   s.description      = <<-DESC
 Fork of freeRASP (Talsec, MIT) with a Rust detection core: jailbreak, debugger, hook / injection,
-tamper, simulator, passcode, VPN, store and time-spoofing detection. Reports to your own Aptabase.
+tamper, simulator, passcode, VPN, store and time-spoofing detection. Local events only.
                        DESC
   s.homepage         = 'https://github.com/ClosedHarmony/tsinbei_rasp'
   s.license          = { :file => '../LICENSE' }

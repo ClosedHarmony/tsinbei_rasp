@@ -1,5 +1,7 @@
 # Tsinbei RASP 接入
 
+[独立 Node.js 验证器](verifier/README.md)提供 App Attest 注册和断言验证接口。已测试软件签名、重放拒绝与计数器检查，尚未验证 Apple 真机注册。
+
 `attestApple` 需要 App Attest 权限和支持的 iOS 真机。首次注册不传 `keyId`，后续使用服务端接受的密钥标识发起断言。服务端必须校验证书链、应用身份、环境、挑战绑定、断言和递增计数器。两个平台的 `verifyOnServer` 都由宿主接入自己的验证服务。
 
 移动端默认关闭外部校时，可用 `mobileNtpHosts` 配置最多三个时间服务器。`isFresh` 表示最近五分钟内完成过扫描且当前状态为 `findings` 或 `noFindings`，只供本地参考。

@@ -73,7 +73,7 @@ enum IosChecks {
         if getifaddrs(&ifaddr) == 0, let first = ifaddr {
             defer { freeifaddrs(ifaddr) }
             var names = Set<String>()
-            for ptr in sequence(first: first, next: { $0.ifa_next }) {
+            for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
                 let name = String(cString: ptr.pointee.ifa_name).lowercased()
                 if name.hasPrefix("ppp") || name.hasPrefix("ipsec") { names.insert(name) }
             }

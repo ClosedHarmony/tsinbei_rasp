@@ -22,13 +22,13 @@ class ExecutionStateDispatcher {
 
     func dispatch(event: RaspExecutionStates) {
         lock.lock()
-        defer { lock.unlock() }
-        
         if let listener = listener {
-            DispatchQueue.main.async { listener(event) }
-        } else if !cache.contains(event) {
-            cache.append(event)
+            lock.unlock()
+            listener(event)
+            return
         }
+        if !cache.contains(event) { cache.append(event) }
+        lock.unlock()
     }
 
     private func flushCache() {

@@ -19,6 +19,8 @@ Read `engine.health` for the current state. A mobile `start` can return during `
 
 ## Evidence
 
+The independent [Node.js verifier](verifier/README.md) handles App Attest enrollment and assertions. Local tests exercise software signatures and replay rejection. Apple device enrollment remains unverified.
+
 `attestApple` requires the App Attest entitlement and a supported iOS device. Supply a server-issued challenge and a `verifyOnServer` callback. Enroll once without `keyId`, then use the server-accepted key ID for assertions. The server verifies Apple's attestation chain, app identity, environment and challenge binding at enrollment, then verifies each assertion over the new challenge and enforces an increasing counter. Do not enroll on every launch. Neither adapter grants local privileges or supplies a hosted verifier.
 
 `isFresh` requires a completed scan within five minutes and a current `findings` or `noFindings` state. This local indicator cannot establish server trust. Mobile network time checks default to off. Supply up to three `mobileNtpHosts` to opt in. Drift comparisons use a process-local monotonic clock, so a previous process's timestamps are never restored.

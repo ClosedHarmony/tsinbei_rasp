@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'tsinbei_rasp'
-  s.version          = '0.1.0'
+  s.version          = '0.2.0-dev.1'
   s.summary          = 'Rust RASP core for macOS desktop apps.'
   s.description      = <<-DESC
 Bundles the Rust detection core of the freeRASP fork; the Dart side loads it through dart:ffi.
