@@ -36,7 +36,8 @@ Run `cargo test --locked --manifest-path rust/rasp-core/Cargo.toml` and `flutter
 | Windows | `./build-desktop.ps1` | x64 Flutter + DLL, ARM64 cross-built in CI, no ARM64 device test |
 | Linux | `bash build-desktop.sh` | x64 Flutter + SO in CI, ARM64 Rust ABI in CI, no GTK app run |
 | Android | `./build-android.ps1` with cargo-ndk | 3 ABIs built. API 35 x86_64 emulator detected a package mismatch across two starts. No hardware proof test |
-| iOS / macOS | `bash build-ios.sh` / `bash build-desktop.sh` on Mac | CI-built iOS ARM64, universal simulator and universal macOS XCFrameworks. No physical device validation |
+| macOS | `bash build-desktop.sh` on Mac | Universal dylib. Packaged Flutter app detected an executable hash mismatch on a macOS CI runner without DYLD_LIBRARY_PATH |
+| iOS | `bash build-ios.sh` on Mac | ARM64 device and universal simulator libraries built. No physical device validation |
 | HarmonyOS NEXT | `./build-ohos.ps1` then build the HAR in a Flutter OHOS host | ARM64 Rust + ArkTS HAR compiled, no device run. Shared Unix probes are limited by sandbox access. Use `DesktopConfig.expectedSigner` for the bundle certificate SHA-256 fingerprint. |
 | Web | No engine | Unsupported |
 
