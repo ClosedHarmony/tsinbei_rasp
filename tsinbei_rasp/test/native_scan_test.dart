@@ -16,7 +16,7 @@ void main() {
         config.mobileNtpHosts);
   });
   test('invalid reports are never decoded as a successful empty scan', () {
-    expect(() => RaspScanReport.fromJson({'events': []}),
+    expect(() => RaspScanReport.fromJson({'events': <Object>[]}),
         throwsA(isA<TypeError>()));
     expect(() => RaspScanReport.fromJson({'duration_ms': 0}),
         throwsA(isA<TypeError>()));
@@ -43,11 +43,21 @@ void main() {
     expect(engine.lastScan!.events.any((e) => e.threat == Threat.appIntegrity),
         isTrue);
     expect(await engine.events.first, isA<RaspEvent>());
+    expect(engine.lastCompletedAt, isNotNull);
     engine.stop();
     await Future<void>.delayed(Duration.zero);
     expect(
         states, [RaspHealth.scanning, RaspHealth.findings, RaspHealth.stopped]);
     expect(engine.lastScan, isNull);
+    expect(engine.lastCompletedAt, isNull);
     expect(engine.isFresh, isFalse);
+    final interrupted = engine.start(RaspConfig());
+    engine.stop();
+    await engine.start(
+        RaspConfig(desktopConfig: DesktopConfig(expectedBinaryHash: '0' * 64)));
+    await interrupted;
+    expect(engine.health, RaspHealth.findings);
+    expect(engine.lastScan!.events.map((e) => e.reason),
+        contains('binary_hash_mismatch'));
   }, skip: !const bool.fromEnvironment('RASP_NATIVE'));
 }

@@ -1,5 +1,11 @@
 # Tsinbei RASP
 
+## Measuring a local build
+
+From the repository root, run `python tools/benchmark.py tsinbei_rasp/prebuilt/x64/rasp_core.dll` on Windows or `python3 tools/benchmark.py tsinbei_rasp/prebuilt/x64/librasp_core.so` on Linux. Use the library matching your Python architecture. The JSON records library loading and initialization, first scan, 30 warm scans, CPU time and process RSS in bytes. Timings include FFI and JSON decoding. The test checks a matching Python executable hash and an intentionally incorrect one. These measurements include the host process and do not measure app launch time or battery use.
+
+In a generated Android or iOS example host, run `flutter test integration_test/scan_test.dart -d DEVICE_ID --dart-define=SCAN_RUNS=10 -r expanded`. Each `RASP_SAMPLE` records start and terminal health latency from the same origin in microseconds, process RSS and reason codes. Restarts reuse the same process. The mismatched application ID is intentional.
+
 [中文接入说明](README.zh-CN.md) · [Flutter example](tsinbei_rasp/example/lib/main.dart) · [Attribution](THIRD-PARTY-NOTICES.md)
 
 Rust runtime risk checks with a Flutter API. No analytics SDK, GMS, remote license or Talsec service is required. Mobile time checks may contact NTP servers. Use a pinned Git revision and `path: tsinbei_rasp`. The optional analytics adapter lives in [aptabase_flutter](https://github.com/ClosedHarmony/aptabase_flutter). The old `aptabase-integration` snapshot is for 0.1 only.

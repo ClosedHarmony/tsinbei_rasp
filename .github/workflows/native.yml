@@ -50,6 +50,16 @@ jobs:
           bash build-desktop.sh
           bash build-ios.sh
           echo "DYLD_LIBRARY_PATH=$(dirname "$(find tsinbei_rasp/macos -name librasp_core.dylib -print -quit | xargs realpath)")" >> "$GITHUB_ENV"
+      - name: Measure desktop ABI with matching and incorrect executable pins
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Windows-X64) python tools/benchmark.py tsinbei_rasp/prebuilt/x64/rasp_core.dll ;;
+            Linux-X64) python3 tools/benchmark.py tsinbei_rasp/prebuilt/x64/librasp_core.so ;;
+            Linux-ARM64) python3 tools/benchmark.py tsinbei_rasp/prebuilt/arm64/librasp_core.so ;;
+            *) exit 1 ;;
+          esac
       - name: Stage only artifacts built for this runner
         shell: bash
         run: |

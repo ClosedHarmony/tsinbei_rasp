@@ -1,5 +1,9 @@
 # Tsinbei RASP 接入
 
+在仓库根目录运行 `python tools/benchmark.py tsinbei_rasp/prebuilt/x64/rasp_core.dll`（Windows）或 `python3 tools/benchmark.py tsinbei_rasp/prebuilt/x64/librasp_core.so`（Linux），库架构需与 Python 一致。脚本检查正确和错误的可执行文件哈希，输出加载初始化、首次扫描、30 次热扫描的耗时分布、进程 CPU 时间和常驻内存。计时含 FFI 和 JSON 解析，不能据此推断应用冷启动或耗电。
+
+生成 Android 或 iOS 示例宿主后，在示例目录运行 `flutter test integration_test/scan_test.dart -d DEVICE_ID --dart-define=SCAN_RUNS=10 -r expanded`。每条 `RASP_SAMPLE` 包含从调用开始到启动返回和健康状态确定的微秒数、进程常驻内存字节数及原因码。测试故意使用错误应用标识，各轮共用一个进程。
+
 Windows、Linux 和 macOS 已通过打包应用的错误哈希检测测试，iOS 模拟器宿主已链接。`blockScreenCapture` 仅支持 Android。iOS 可监听截屏与录屏通知，不能保证阻止截屏。
 
 HarmonyOS NEXT 使用 PowerShell 7、Huawei SDK、`ohpm`、`hvigorw` 和配置好链接器与 sysroot 的 Rust `aarch64-unknown-linux-ohos` 目标。执行 `./build-ohos.ps1 -FlutterHar /path/to/flutter.har -OutputDirectory artifacts/ohos` 可生成[未签名的 release HAR](artifacts/ohos/tsinbei_rasp.har)，Flutter 运行时由宿主提供。

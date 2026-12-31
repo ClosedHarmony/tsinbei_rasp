@@ -551,6 +551,9 @@ class Rasp {
     }
     _eventBuffer.clear();
     _lastScan = null;
+    _lastCompletedAt = null;
+    _age.stop();
+    _seenFindings.clear();
     _setHealth(RaspHealth.stopped);
     _periodicTimer?.cancel();
     _periodicTimer = null;
@@ -676,6 +679,11 @@ class Rasp {
   Timer? _periodicTimer;
 
   Future<void> _startDesktop(RaspConfig config, int generation) async {
+    final previous = _nativeScanPending;
+    if (previous != null) {
+      await previous.timeout(const Duration(seconds: 45));
+      if (generation != _generation) return;
+    }
     final binding = DesktopRaspBinding.instance;
     if (binding == null) {
       throw StateError('Native RASP library missing');
@@ -723,9 +731,17 @@ class Rasp {
 
   static RaspScanReport _readNative() => DesktopRaspBinding.instance!.scan();
 
+  Future<void>? _nativeScanPending;
+
   Future<void> _scanDesktop(int generation) async {
     _setHealth(RaspHealth.scanning);
-    final report = await Isolate.run(_readNative);
+    // A timeout cannot interrupt FFI. Keep a stuck scan from spawning more
+    // isolates on every timer tick, and discard its eventual result.
+    if (_nativeScanPending != null) throw StateError('Native scan still running');
+    final scan = Isolate.run(_readNative);
+    _nativeScanPending = scan.then<void>((_) {}, onError: (Object _) {})
+        .whenComplete(() => _nativeScanPending = null);
+    final report = await scan.timeout(const Duration(seconds: 45));
     if (generation != _generation) return;
     _lastScan = report;
     _completed();
