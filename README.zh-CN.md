@@ -1,5 +1,7 @@
 # Tsinbei RASP 接入
 
+移动端默认关闭外部校时，可用 `mobileNtpHosts` 配置最多三个时间服务器。`isFresh` 表示最近五分钟内完成过扫描且当前状态为 `findings` 或 `noFindings`，只供本地参考。
+
 Flutter 项目将 Git 依赖固定到已验证的提交，子目录为 `tsinbei_rasp`。参照[独立示例](tsinbei_rasp/example/lib/main.dart)填写真实包名、签名和 Team ID。先订阅 `Rasp.instance.healthChanges` 和 `events`，再调用 `start`。移动端启动返回时检查可能仍在运行。结束时取消订阅并调用 `stop()`。无需配置 Aptabase、GMS 或商业授权。移动端时间检查可能访问 NTP 服务。
 
 `uninitialized` 为未启动，`scanning` 为检测中，`degraded` 为部分能力不可用，`failed` 为执行失败，`unsupported` 为平台不支持，`stopped` 为已停止。`findings` 表示本次运行曾有发现，`noFindings` 只表示已执行的检查没有报告风险。不要将这些本地状态用作授权凭证。

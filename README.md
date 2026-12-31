@@ -19,6 +19,8 @@ Read `engine.health` for the current state. A mobile `start` can return during `
 
 ## Evidence
 
+`isFresh` requires a completed scan within five minutes and a current `findings` or `noFindings` state. This local indicator cannot establish server trust. Mobile network time checks default to off. Supply up to three `mobileNtpHosts` to opt in. Drift comparisons use a process-local monotonic clock, so a previous process's timestamps are never restored.
+
 `attestAndroid(issueChallenge: ..., verifyOnServer: ...)` requests a 16–128 byte challenge from your host and passes a leaf-first DER certificate chain to your backend callback. The temporary key is deleted. This supplies no persistent proof of possession. On the server validate the chain against maintained trust anchors and revocation data, app package and signing identity, hardware security level and verified boot. Check freshness and atomically consume the challenge bound to account, session and action. Enforce authorization on that server. Missing proof stays unverified. No certificate or challenge belongs in analytics.
 
 ## Build and validation

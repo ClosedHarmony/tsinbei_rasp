@@ -128,6 +128,31 @@ class Rasp {
   RaspHealth _status = RaspHealth.uninitialized;
   RaspHealth get health => _status;
   Stream<RaspHealth> get healthChanges => _health.stream;
+
+  /// The adapter in use, independent of any particular scan succeeding.
+  String get adapter => kIsWeb
+      ? 'unsupported'
+      : Platform.isAndroid
+          ? 'jni'
+          : Platform.isIOS
+              ? 'swift'
+              : _isDesktop
+                  ? 'ffi'
+                  : 'unsupported';
+  DateTime? _lastCompletedAt;
+  DateTime? get lastCompletedAt => _lastCompletedAt;
+  final _age = Stopwatch();
+  bool get isFresh =>
+      _age.isRunning &&
+      (health == RaspHealth.findings || health == RaspHealth.noFindings) &&
+      _age.elapsed < const Duration(minutes: 5);
+  void _completed() {
+    _lastCompletedAt = DateTime.now();
+    _age
+      ..reset()
+      ..start();
+  }
+
   StreamSubscription<dynamic>? _mobile;
   Timer? _deadline;
   int _generation = 0;
@@ -143,6 +168,7 @@ class Rasp {
   void _receive(dynamic payload) {
     try {
       if (payload is Map && payload['type'] == 'health') {
+        if (payload['complete'] == true) _completed();
         _degraded |= payload['complete'] != true;
         _setHealth(_degraded
             ? RaspHealth.degraded
@@ -246,6 +272,8 @@ class Rasp {
     _seenFindings.clear();
     _lastScan = null;
     _degraded = false;
+    _lastCompletedAt = null;
+    _age.stop();
     _setHealth(RaspHealth.scanning);
     _deadline =
         Timer(const Duration(seconds: 45), () => _setHealth(RaspHealth.failed));
@@ -672,6 +700,7 @@ class Rasp {
     final report = await Isolate.run(_readNative);
     if (generation != _generation) return;
     _lastScan = report;
+    _completed();
     // The periodic scan re-reports every persistent finding; emit each distinct
     // finding once (the buffer keeps the first occurrence for late listeners).
     for (final e in report.events) {

@@ -47,8 +47,6 @@ internal object RaspManager {
     private const val TAG = "RaspManager"
     const val PREFS = "com.tsinbei.rasp.prefs"
     private const val PERIODIC_INTERVAL_MS = 2 * 60_000L
-    private const val KEY_ANCHOR_WALL = "time_anchor_wall_ms"
-    private const val KEY_ANCHOR_MONO = "time_anchor_mono_ms"
     private const val KEY_EXTERNAL_ID = "external_id"
 
     private val thread = HandlerThread("rasp-checks").apply { start() }
@@ -107,7 +105,6 @@ internal object RaspManager {
         handler.post {
             if (session != generation) return@post
             complete = NativeCore.init(cfg.toNativeJson(withNtp = false).toString()) == 0
-            restoreTimeAnchor(app)
             runPhase(Stage.FAST)
             if (session != generation) return@post
             onMain { executionStateSink?.invoke(RaspExecutionStateEvent.FastChecksFinished.value) }
@@ -159,28 +156,10 @@ internal object RaspManager {
             events.forEach { event -> eventSink?.invoke(event.copy(stage = stage).toFlutterMap()) }
             if (stage == Stage.POSTPONED) eventSink?.invoke(mapOf("type" to "health", "complete" to healthy))
         }
-        persistTimeAnchor(app)
     }
 
     private fun onMain(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
-    }
-
-    // ---- time-drift anchor (persisted so the drift check survives restarts) ----
-
-    private fun restoreTimeAnchor(app: Context) {
-        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val wall = prefs.getLong(KEY_ANCHOR_WALL, -1)
-        val mono = prefs.getLong(KEY_ANCHOR_MONO, -1)
-        if (wall > 0 && mono > 0) NativeCore.timeAnchorSet(wall, mono)
-    }
-
-    private fun persistTimeAnchor(app: Context) {
-        val anchor = NativeCore.timeAnchor() ?: return
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(KEY_ANCHOR_WALL, anchor.first)
-            .putLong(KEY_ANCHOR_MONO, anchor.second)
-            .apply()
     }
 
     // ---- external id (operator-supplied correlation id, e.g. an Aptabase install id) ----

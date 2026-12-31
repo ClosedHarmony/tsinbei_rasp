@@ -2,6 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tsinbei_rasp/tsinbei_rasp.dart';
 
 void main() {
+  test('mobile network time checks require explicit hosts', () {
+    expect(RaspConfig.fromJson({}).mobileNtpHosts, isEmpty);
+    final config = RaspConfig(mobileNtpHosts: ['time.example.org']);
+    expect(RaspConfig.fromJson(config.toJson()).mobileNtpHosts,
+        config.mobileNtpHosts);
+  });
   test('invalid reports are never decoded as a successful empty scan', () {
     expect(() => RaspScanReport.fromJson({'events': []}),
         throwsA(isA<TypeError>()));
@@ -19,9 +25,12 @@ void main() {
     addTearDown(subscription.cancel);
     addTearDown(engine.stop);
     expect(engine.health, RaspHealth.uninitialized);
+    expect(engine.isFresh, isFalse);
     await engine.start(
         RaspConfig(desktopConfig: DesktopConfig(expectedBinaryHash: '0' * 64)));
     expect(engine.health, RaspHealth.findings);
+    expect(engine.isFresh, isTrue);
+    expect(engine.adapter, 'ffi');
     await Future<void>.delayed(Duration.zero);
     expect(live.where((e) => e.reason == 'binary_hash_mismatch'), hasLength(1));
     expect(engine.lastScan!.events.any((e) => e.threat == Threat.appIntegrity),
@@ -32,5 +41,6 @@ void main() {
     expect(
         states, [RaspHealth.scanning, RaspHealth.findings, RaspHealth.stopped]);
     expect(engine.lastScan, isNull);
+    expect(engine.isFresh, isFalse);
   }, skip: !const bool.fromEnvironment('RASP_NATIVE'));
 }

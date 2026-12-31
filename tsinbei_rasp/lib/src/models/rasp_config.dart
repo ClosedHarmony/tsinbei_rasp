@@ -11,6 +11,7 @@ class RaspConfig {
   RaspConfig({
     this.watcherMail = '',
     this.isProd = true,
+    this.mobileNtpHosts = const [],
     this.killOnBypass = false,
     this.androidConfig,
     this.iosConfig,
@@ -30,6 +31,8 @@ class RaspConfig {
   /// except as an optional operator contact attached to events.
   final String watcherMail;
   final bool isProd;
+  /// External clock queries on Android and iOS are opt-in.
+  final List<String> mobileNtpHosts;
 
   /// Kept for API compatibility. The host app decides how to react to threats;
   /// the SDK never terminates the process on its own.

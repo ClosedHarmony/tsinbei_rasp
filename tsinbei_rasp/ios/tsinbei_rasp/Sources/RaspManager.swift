@@ -22,7 +22,6 @@ final class RaspManager {
         registerObservers()
         queue.async {
             self.complete = RaspCore.initialize(configJson: cfg.toNativeConfig(withNtp: false)) == 0
-            self.restoreAnchor()
             self.runPhase(.fast, cfg, session)
             ExecutionStateDispatcher.shared.dispatch(event: .fastChecksFinished)
             self.runPhase(.critical, cfg, session)
@@ -96,7 +95,6 @@ final class RaspManager {
                 ThreatDispatcher.shared.dispatch(["type": "health", "complete": self.complete], key: "health")
             }
         }
-        persistAnchor()
     }
 
     private func schedulePeriodic() {
@@ -127,20 +125,6 @@ final class RaspManager {
             ThreatDispatcher.shared.dispatch(RaspEvent(threat: .screenRecording, severity: .warning, reason: "screen_recording_active",
                                                        details: ["at": "\(Int(Date().timeIntervalSince1970 * 1000))"], stage: "postponed"))
         })
-    }
-
-    // MARK: time-drift anchor (persisted so the drift check survives relaunches)
-
-    private func restoreAnchor() {
-        let wall = UserDefaults.standard.double(forKey: IosChecks.Keys.anchorWall)
-        let mono = UserDefaults.standard.double(forKey: IosChecks.Keys.anchorMono)
-        if wall > 0, mono > 0 { RaspCore.setAnchor(wallMs: UInt64(wall), monoMs: UInt64(mono)) }
-    }
-
-    private func persistAnchor() {
-        guard let anchor = RaspCore.anchor() else { return }
-        UserDefaults.standard.set(Double(anchor.wallMs), forKey: IosChecks.Keys.anchorWall)
-        UserDefaults.standard.set(Double(anchor.monoMs), forKey: IosChecks.Keys.anchorMono)
     }
 
     // MARK: external id (operator correlation id, e.g. an Aptabase install id)

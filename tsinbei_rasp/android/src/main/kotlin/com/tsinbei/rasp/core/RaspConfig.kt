@@ -47,6 +47,7 @@ class SuspiciousAppConfig(json: JSONObject) {
  * Only the Android section is consumed here; `watcherMail` is kept as an operator contact.
  */
 class RaspConfig(json: JSONObject) {
+    private val mobileNtpHosts = json.extractStrings("mobileNtpHosts").distinct().take(3)
     private val android: JSONObject = json.getJSONObject("androidConfig")
 
     val packageName: String = android.getString("packageName")
@@ -76,14 +77,13 @@ class RaspConfig(json: JSONObject) {
      */
     fun toNativeJson(withNtp: Boolean): JSONObject = JSONObject()
         .put("allowedInstallSources", JSONArray(trustedInstallSources))
-        .put("ntpHosts", JSONArray(if (withNtp) DEFAULT_NTP_HOSTS else emptyList<String>()))
+        .put("ntpHosts", JSONArray(if (withNtp) mobileNtpHosts else emptyList<String>()))
         .put("timeDriftThresholdMs", TIME_DRIFT_THRESHOLD_MS)
         .put("extraHookPorts", JSONArray())
         .put("disabledThreats", JSONArray())
         .put("extraHookIndicators", JSONArray())
 
     companion object {
-        val DEFAULT_NTP_HOSTS = listOf("ntp.aliyun.com", "ntp.tencent.com", "pool.ntp.org")
         const val TIME_DRIFT_THRESHOLD_MS = 120_000L
     }
 }

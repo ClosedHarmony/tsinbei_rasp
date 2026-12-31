@@ -9,6 +9,9 @@ part of 'rasp_config.dart';
 RaspConfig _$RaspConfigFromJson(Map<String, dynamic> json) => RaspConfig(
       watcherMail: json['watcherMail'] as String? ?? '',
       isProd: json['isProd'] as bool? ?? true,
+      mobileNtpHosts:
+          (json['mobileNtpHosts'] as List<dynamic>?)?.cast<String>() ??
+              const [],
       killOnBypass: json['killOnBypass'] as bool? ?? false,
       androidConfig: json['androidConfig'] == null
           ? null
@@ -27,6 +30,7 @@ Map<String, dynamic> _$RaspConfigToJson(RaspConfig instance) =>
     <String, dynamic>{
       'watcherMail': instance.watcherMail,
       'isProd': instance.isProd,
+      'mobileNtpHosts': instance.mobileNtpHosts,
       'killOnBypass': instance.killOnBypass,
       'androidConfig': instance.androidConfig,
       'iosConfig': instance.iosConfig,
