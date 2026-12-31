@@ -6,6 +6,10 @@ Await `Rasp.instance.start(config)` and inspect `health`. Unsupported platforms 
 
 ## Measuring a local build
 
+The Mobile packaged scan workflow checks two deliberately incorrect identities, then restarts with the generated host ID and, on Android, the debug APK certificate. Weekly jobs run 20 matching starts and keep the app foregrounded for 30 minutes. Manual runs accept `soak_minutes` from 3 to 30. Download `mobile-samples-*` for JSON lines with process RSS, latency, health and reason codes. Android `rssBytes` comes from `/proc/self/status`, with `dartRssBytes` retained for comparison on 16 KiB devices. `scanReports` counts native reports, including degraded scans, and resets on stop. These controls cover identity errors only. Emulator warnings and process memory do not establish fleet false-positive rates or power consumption.
+
+Run `bash tools/package.sh` on Linux in a clean checkout to assemble and checksum the SDK, verifier and HAR in `dist/release`. Native CI replaces the checked-in Android, desktop and Apple libraries with the workflow builds before packaging. Only version tags can create a draft release.
+
 From the repository root, run `python tools/benchmark.py tsinbei_rasp/prebuilt/x64/rasp_core.dll` on Windows or `python3 tools/benchmark.py tsinbei_rasp/prebuilt/x64/librasp_core.so` on Linux. Use the library matching your Python architecture. The JSON records library loading and initialization, first scan, 30 warm scans, CPU time and process RSS in bytes. Timings include FFI and JSON decoding. The test checks a matching Python executable hash and an intentionally incorrect one. These measurements include the host process and do not measure app launch time or battery use.
 
 In a generated Android or iOS example host, run `flutter test integration_test/scan_test.dart -d DEVICE_ID --dart-define=SCAN_RUNS=10 -r expanded`. Each `RASP_SAMPLE` records start and terminal health latency from the same origin in microseconds, process RSS and reason codes. Restarts reuse the same process. The mismatched application ID is intentional.

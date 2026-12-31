@@ -1,6 +1,13 @@
 name: Mobile packaged scan
 on:
   workflow_dispatch:
+    inputs:
+      soak_minutes:
+        description: Foreground test duration in minutes (3 to 30)
+        type: number
+        default: 15
+  schedule:
+    - cron: '17 3 * * 1'
   pull_request:
   push:
     paths:
@@ -20,7 +27,9 @@ jobs:
       matrix:
         runner: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    timeout-minutes: 70
+    env:
+      SOAK_MINUTES: ${{ github.event_name == 'schedule' && '30' || inputs.soak_minutes || '0' }}
     defaults:
       run:
         working-directory: tsinbei_rasp/example
@@ -41,8 +50,8 @@ jobs:
           xcrun simctl bootstatus "$device" -b
       - name: Run iOS bundle mismatch and restart checks
         if: runner.os == 'macOS'
-        timeout-minutes: 20
-        run: flutter test integration_test/scan_test.dart -d "$SIMULATOR_UDID" -r expanded
+        timeout-minutes: 55
+        run: bash ../../tools/mobile-check.sh "$SIMULATOR_UDID"
       - name: Diagnose simulator startup or test failure
         if: failure() && runner.os == 'macOS'
         timeout-minutes: 2
@@ -52,9 +61,12 @@ jobs:
           if [[ -n "$SIMULATOR_UDID" ]]; then
             xcrun simctl spawn "$SIMULATOR_UDID" log show --last 5m --predicate 'process == "Runner"' --style compact | tail -100
           fi
+      - uses: gradle/actions/setup-gradle@v4
+        if: runner.os == 'Linux'
       - if: runner.os == 'Linux'
         run: |
           flutter create --platforms=android .
+          flutter build apk --debug
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - if: runner.os == 'Linux'
         uses: reactivecircus/android-emulator-runner@v2
@@ -63,4 +75,10 @@ jobs:
           arch: x86_64
           target: default
           working-directory: tsinbei_rasp/example
-          script: flutter test integration_test/scan_test.dart -d emulator-5554
+          script: bash ../../tools/mobile-check.sh emulator-5554
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-samples-${{ matrix.runner }}
+          path: tsinbei_rasp/example/scan-samples.jsonl
+          if-no-files-found: ignore

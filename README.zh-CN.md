@@ -1,5 +1,9 @@
 # Tsinbei RASP 接入
 
+移动端 CI 先运行两轮错误标识对照，再用生成的宿主标识和 Android 调试 APK 签名证书验证正常配置。每周任务执行 20 次正常配置启动和 30 分钟前台运行，手动触发可指定 `soak_minutes` 为 3 至 30 分钟。`mobile-samples-*` 产物记录进程内存、耗时、健康状态和原因码。Android 的 `rssBytes` 来自 `/proc/self/status`，另保留 `dartRssBytes` 便于核对 16 KiB 页设备。`scanReports` 统计包含降级在内的原生报告，停止后清零。本测试仅验证应用标识和签名相关误报，无法估算设备总体误报率或耗电。
+
+在干净的 Linux 检出目录执行 `bash tools/package.sh`，在 `dist/release` 生成 SDK、验证器、HAR 和校验清单。原生 CI 打包前会替换为当次构建的 Android、桌面及 Apple 产物。仅版本标签触发草稿发布。
+
 等待 `Rasp.instance.start(config)` 后检查 `health`。平台未适配时为 `unsupported`。OHOS 和桌面端缺少动态库、初始化被拒绝或扫描失败时为 `failed`，宿主可继续启动。配置 OHOS 签名校验后，查询失败、超过 3 秒或返回格式无效时，若其余扫描完成则为 `degraded`。有效指纹不匹配会产生 `bundle_signer_mismatch`。Android 和 iOS 配置错误仍可能抛出异常。Dart 无法恢复原生进程崩溃，敏感操作应由服务端授权。
 
 在仓库根目录运行 `python tools/benchmark.py tsinbei_rasp/prebuilt/x64/rasp_core.dll`（Windows）或 `python3 tools/benchmark.py tsinbei_rasp/prebuilt/x64/librasp_core.so`（Linux），库架构需与 Python 一致。脚本检查正确和错误的可执行文件哈希，输出加载初始化、首次扫描、30 次热扫描的耗时分布、进程 CPU 时间和常驻内存。计时含 FFI 和 JSON 解析，不能据此推断应用冷启动或耗电。

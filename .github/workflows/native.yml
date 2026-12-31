@@ -119,6 +119,7 @@ jobs:
         with:
           channel: stable
       - run: cargo install cargo-ndk --locked
+      - uses: gradle/actions/setup-gradle@v4
       - run: cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../../tsinbei_rasp/android/src/main/jniLibs build --locked --release
         working-directory: rust/rasp-core
       - working-directory: tsinbei_rasp/example
@@ -129,14 +130,14 @@ jobs:
         with:
           name: android
           path: tsinbei_rasp/android/src/main/jniLibs
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
+  package:
     needs: [desktop, android, verifier, ohos]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
+      - name: Require freshly built desktop, Apple and Android binaries
+        run: |
+          rm -rf tsinbei_rasp/{prebuilt,macos/rasp_core.xcframework,ios/tsinbei_rasp/rasp_core.xcframework,android/src/main/jniLibs}
       - uses: actions/download-artifact@v4
         with:
           pattern: native-*
@@ -146,13 +147,26 @@ jobs:
         with:
           name: android
           path: tsinbei_rasp/android/src/main/jniLibs
+      - run: bash tools/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-candidate
+          path: dist/release/
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-candidate
       - env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          grep -Fx "version: ${GITHUB_REF_NAME#v}" tsinbei_rasp/pubspec.yaml
-          test -s tsinbei_rasp/ohos/libs/arm64-v8a/librasp_core.so
-          tar czf sdk.tar.gz tsinbei_rasp README*.md LICENSE THIRD-PARTY-NOTICES.md
-          tar czf verifier.tar.gz verifier LICENSE
-          cp artifacts/ohos/tsinbei_rasp.har .
-          sha256sum sdk.tar.gz verifier.tar.gz tsinbei_rasp.har > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          tar -xOf sdk.tar.gz tsinbei_rasp/pubspec.yaml | grep -Fx "version: ${GITHUB_REF_NAME#v}"
           gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes sdk.tar.gz verifier.tar.gz tsinbei_rasp.har SHA256SUMS

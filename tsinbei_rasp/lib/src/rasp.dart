@@ -177,6 +177,11 @@ class Rasp {
                   : 'unsupported';
   DateTime? _lastCompletedAt;
   DateTime? get lastCompletedAt => _lastCompletedAt;
+  int _scanReports = 0;
+
+  /// Reports received since start, including degraded scans. This measures
+  /// engine activity even when consecutive reports have identical health.
+  int get scanReports => _scanReports;
   final _age = Stopwatch();
   bool get isFresh =>
       _age.isRunning &&
@@ -204,6 +209,7 @@ class Rasp {
   void _receive(dynamic payload) {
     try {
       if (payload is Map && payload['type'] == 'health') {
+        _scanReports++;
         if (payload['complete'] == true) _completed();
         _degraded |= payload['complete'] != true;
         _setHealth(_degraded
@@ -309,6 +315,7 @@ class Rasp {
     _seenFindings.clear();
     _lastScan = null;
     _degraded = false;
+    _scanReports = 0;
     _lastCompletedAt = null;
     _age.stop();
     _setHealth(RaspHealth.scanning);
@@ -563,6 +570,7 @@ class Rasp {
     _age.stop();
     _seenFindings.clear();
     _setHealth(RaspHealth.stopped);
+    _scanReports = 0;
     _periodicTimer?.cancel();
     _periodicTimer = null;
   }
@@ -755,6 +763,7 @@ class Rasp {
     final report = await scan.timeout(const Duration(seconds: 45));
     if (generation != _generation) return;
     _lastScan = report;
+    _scanReports++;
     _completed();
     // The periodic scan re-reports every persistent finding; emit each distinct
     // finding once (the buffer keeps the first occurrence for late listeners).
