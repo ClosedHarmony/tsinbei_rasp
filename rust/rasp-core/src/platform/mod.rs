@@ -326,9 +326,9 @@ pub mod unix_common {
     }
 }
 
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(target_os = "macos")]
 pub(crate) use apple::code_signing_team;
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn code_signing_team(_path: &str) -> Option<String> {
     None
 }

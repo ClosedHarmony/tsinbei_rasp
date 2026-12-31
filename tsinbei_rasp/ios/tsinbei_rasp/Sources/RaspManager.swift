@@ -85,6 +85,7 @@ final class RaspManager {
                 swiftChecks.forEach { events += $0(ctx) }
             }
         }
+        if events.contains(where: { $0.reason == "keychain_unavailable" }) { complete = false }
         DispatchQueue.main.sync {
             guard self.generation == session else { return }
             for var event in events {

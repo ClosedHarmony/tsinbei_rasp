@@ -5,6 +5,12 @@ class ExecutionStateDispatcher {
     // Ordered, so a listener attached late still receives the states in the order they occurred
     private var cache: [RaspExecutionStates] = []
     private let lock = NSLock()
+
+    func reset() {
+        lock.lock()
+        cache.removeAll()
+        lock.unlock()
+    }
     
     var listener: ((RaspExecutionStates) -> Void)? {
         didSet {
@@ -19,7 +25,7 @@ class ExecutionStateDispatcher {
         defer { lock.unlock() }
         
         if let listener = listener {
-            listener(event)
+            DispatchQueue.main.async { listener(event) }
         } else if !cache.contains(event) {
             cache.append(event)
         }

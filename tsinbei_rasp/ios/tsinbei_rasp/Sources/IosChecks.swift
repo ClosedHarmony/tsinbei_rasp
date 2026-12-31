@@ -16,7 +16,7 @@ struct RaspContext {
 enum IosChecks {
     typealias Check = (RaspContext) -> [RaspEvent]
 
-    static let fast: [Check] = [simulator, passcode, systemVpn, unofficialStore, deviceIdentifier, jailbreakURLSchemes]
+    static let fast: [Check] = [bundleIdentity, simulator, passcode, systemVpn, unofficialStore, deviceIdentifier, jailbreakURLSchemes]
     static let critical: [Check] = [secureEnclave, deviceBinding]
 
     enum Keys {
@@ -30,6 +30,13 @@ enum IosChecks {
     private static let jailbreakSchemes = ["cydia://", "sileo://", "zbra://", "filza://", "undecimus://", "dopamine://", "palera1n://"]
 
     // MARK: fast
+
+    static func bundleIdentity(_ ctx: RaspContext) -> [RaspEvent] {
+        guard let id = ctx.bundle.bundleIdentifier, ctx.config.iosConfig.appBundleIds.contains(id) else {
+            return [RaspEvent(threat: .appIntegrity, severity: .critical, reason: "bundle_id_mismatch")]
+        }
+        return []
+    }
 
     static func simulator(_: RaspContext) -> [RaspEvent] {
         #if targetEnvironment(simulator)
@@ -122,21 +129,18 @@ enum IosChecks {
         #if targetEnvironment(simulator)
         return []
         #else
-        let tag = "com.tsinbei.rasp.probe".data(using: .utf8)!
         let attributes: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
-            kSecAttrCurve as String: kSecAttrCurvePrime256v1,
+            kSecAttrKeySizeInBits as String: 256,
             kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
-            kSecAttrApplicationTag as String: tag,
+            kSecPrivateKeyAttrs as String: [kSecAttrIsPermanent as String: false],
         ]
         var error: Unmanaged<CFError>?
         guard SecKeyCreateRandomKey(attributes as CFDictionary, &error) != nil else {
-            let code = error?.takeRetainedValue().code ?? -1
+            let code = error.map { CFErrorGetCode($0.takeRetainedValue()) } ?? -1
             return [RaspEvent(threat: .secureHardwareNotAvailable, severity: .warning, reason: "secure_enclave_unavailable",
                               details: ["error": "\(code)"])]
         }
-        let query: [String: Any] = [kSecClass as String: kSecClassPrivateKey, kSecAttrApplicationTag as String: tag]
-        SecItemDelete(query as CFDictionary)
         return []
         #endif
     }
@@ -151,7 +155,13 @@ enum IosChecks {
             kSecAttrAccount as String: "device",
         ]
         let status = SecItemCopyMatching(query as CFDictionary, nil)
-        if status == errSecSuccess { return [] }
+        if status == errSecSuccess {
+            ctx.defaults.set(true, forKey: Keys.bindingCreated)
+            return []
+        }
+        guard status == errSecItemNotFound else {
+            return [RaspEvent(threat: .deviceBinding, severity: .info, reason: "keychain_unavailable")]
+        }
         if status == errSecItemNotFound, ctx.defaults.bool(forKey: Keys.bindingCreated) {
             return [RaspEvent(threat: .deviceBinding, severity: .critical, reason: "keychain_binding_missing")]
         }
@@ -160,6 +170,8 @@ enum IosChecks {
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         if SecItemAdd(add as CFDictionary, nil) == errSecSuccess {
             ctx.defaults.set(true, forKey: Keys.bindingCreated)
+        } else {
+            return [RaspEvent(threat: .deviceBinding, severity: .info, reason: "keychain_unavailable")]
         }
         return []
     }

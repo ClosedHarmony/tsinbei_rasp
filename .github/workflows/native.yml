@@ -51,6 +51,11 @@ jobs:
       - if: runner.arch != 'ARM64' || runner.os == 'macOS'
         working-directory: tsinbei_rasp
         run: flutter test --dart-define=RASP_NATIVE=true
+      - if: runner.os == 'macOS'
+        working-directory: tsinbei_rasp/example
+        run: |
+          flutter create --platforms=ios .
+          flutter build ios --simulator --debug
   android:
     runs-on: ubuntu-latest
     steps:

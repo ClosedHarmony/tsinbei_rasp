@@ -352,6 +352,8 @@ fn parent_name() -> Option<String> {
 
 // ---- Security framework (C ABI): team identifier of an arbitrary image on disk ----
 
+#[cfg(target_os = "macos")]
+#[link(name = "CoreFoundation", kind = "framework")]
 #[link(name = "Security", kind = "framework")]
 extern "C" {
     fn SecStaticCodeCreateWithPath(path: *const libc::c_void, flags: u32, code: *mut *mut libc::c_void) -> libc::c_int;
@@ -363,10 +365,12 @@ extern "C" {
     static kSecCodeInfoTeamIdentifier: *const libc::c_void;
 }
 
+#[cfg(target_os = "macos")]
 const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
 
 /// Team identifier recorded in an image's code signature, read by the Security framework.
 /// Used for frameworks loaded from the app bundle (library-validation style checks).
+#[cfg(target_os = "macos")]
 pub(crate) fn code_signing_team(path: &str) -> Option<String> {
     let bytes = path.as_bytes();
     if bytes.contains(&0) {
