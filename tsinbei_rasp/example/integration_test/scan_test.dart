@@ -16,11 +16,20 @@ Map<String, int> memorySample() {
   return {'rssBytes': int.parse(rss[1]!) * 1024, 'dartRssBytes': dartRss};
 }
 
+void report(String line) {
+  if (Platform.isIOS) {
+    File('${Directory.systemTemp.path}/rasp-scan.log')
+        .writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
+  }
+  print(line);
+}
+
 void main() {
+  report('RASP_STAGE main');
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   if (Platform.isIOS) {
     binding.allTestsPassed.future.then((passed) {
-      print('RASP_TEST_RESULT ${passed ? 'PASS' : 'FAIL'}');
+      report('RASP_TEST_RESULT ${passed ? 'PASS' : 'FAIL'}');
     });
   }
   testWidgets('native adapter checks the running bundle and can restart',
@@ -82,12 +91,14 @@ void main() {
       findings.clear();
       final finished = engine.healthChanges.firstWhere(
           (s) => s != RaspHealth.scanning && s != RaspHealth.stopped);
+      report('RASP_STAGE starting ${i + 1}');
       final timer = Stopwatch()..start();
       await engine.start(control ? mismatch : matching);
       final startUs = timer.elapsedMicroseconds;
+      report('RASP_STAGE awaiting report ${i + 1}');
       final state = await finished.timeout(const Duration(seconds: 60));
       timer.stop();
-      print('RASP_SAMPLE ${jsonEncode({
+      report('RASP_SAMPLE ${jsonEncode({
             'run': i + 1,
             'control': control ? 'mismatch' : 'matching',
             'os': Platform.operatingSystem,
@@ -123,7 +134,7 @@ void main() {
               isNot(anyOf(RaspHealth.failed, RaspHealth.stopped)));
           final reports = engine.scanReports - initial;
           final memory = memorySample();
-          print('RASP_SOAK ${jsonEncode({
+          report('RASP_SOAK ${jsonEncode({
                 'seconds': tick * 30,
                 'periodic': reports,
                 ...memory,

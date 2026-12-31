@@ -82,5 +82,7 @@ jobs:
         if: always()
         with:
           name: mobile-samples-${{ matrix.runner }}
-          path: tsinbei_rasp/example/scan-samples.jsonl
+          path: |
+            tsinbei_rasp/example/scan-samples.jsonl
+            tsinbei_rasp/example/runner-stack.txt
           if-no-files-found: ignore

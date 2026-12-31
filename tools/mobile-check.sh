@@ -34,23 +34,37 @@ if [[ $(uname) == Darwin ]]; then
   app=build/ios/iphonesimulator/Runner.app
   test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = "$host"
   xcrun simctl install "$1" "$app"
-  # Read the binding's final verdict directly. No VM service discovery or
-  # test driver attachment is required. Missing output fails the job.
+  # Read the binding's verdict from this launch only, independent of console routing.
   python3 - "$1" "$host" <<'PY' | tee scan.log
-import subprocess, sys
+import subprocess, sys, time
+from pathlib import Path
 device, host = sys.argv[1:]
 cmd = ['xcrun', 'simctl']
-proc = subprocess.Popen(cmd + ['launch', '--console-pty', device, host], stdout=subprocess.PIPE,
-                        stderr=subprocess.STDOUT, text=True, errors='replace')
+container = subprocess.check_output(cmd + ['get_app_container', device, host, 'data'], text=True, timeout=30)
+log = Path(container.strip()) / 'tmp/rasp-scan.log'
+log.unlink(missing_ok=True)
+launch = subprocess.check_output(cmd + ['launch', '--terminate-running-process', device, host], text=True, timeout=90)
+print(launch, flush=True)
+pid = int(launch.strip().split()[-1])
 try:
-    for line in proc.stdout:
-        print(line, end='', flush=True)
-        if 'RASP_TEST_RESULT ' in line:
-            sys.exit(0 if line.strip().endswith('RASP_TEST_RESULT PASS') else 1)
-    sys.exit('Simulator exited without a test verdict')
+    deadline = time.monotonic() + 120
+    seen = 0
+    while time.monotonic() < deadline:
+        if log.exists():
+            lines = log.read_bytes().split(b'\n')[:-1]
+            for raw in lines[seen:]:
+                line = raw.decode().rstrip('\r')
+                print(line, flush=True)
+                seen += 1
+                deadline = time.monotonic() + 120
+                if line.startswith('RASP_TEST_RESULT '):
+                    sys.exit(0 if line == 'RASP_TEST_RESULT PASS' else 1)
+        time.sleep(1)
+    print('No new test records for 120 seconds', flush=True)
+    subprocess.run(['sample', str(pid), '3', '-file', 'runner-stack.txt'], timeout=15)
+    sys.exit(1)
 finally:
     subprocess.run(cmd + ['terminate', device, host], timeout=15)
-    proc.wait(timeout=15)
 PY
 else
   status=0
