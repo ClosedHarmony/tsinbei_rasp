@@ -474,7 +474,7 @@ impl PlatformProbe for AppleProbe {
                     environment_facts.push(("rosetta".into(), "1".into()));
                 }
             }
-            if let Some(p) = parent_name() {
+            if let Some(p) = self::parent_name() {
                 let l = p.to_lowercase();
                 if ["lldb", "debugserver", "gdb", "frida", "dtrace", "swift-debugserver"].iter().any(|k| l.contains(k)) {
                     debug_signals.push(("debugger_parent".into(), p.clone()));

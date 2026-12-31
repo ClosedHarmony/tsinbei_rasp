@@ -579,6 +579,9 @@ class Rasp {
           Platform.isMacOS ||
           Platform.operatingSystem == 'ohos');
 
+  /// Live events only. Analytics subscribers must not replay pre-consent data.
+  Stream<RaspEvent> get liveEvents => _eventController.stream;
+
   /// Full detection events (threat, severity, reason, details). Use this stream
   /// for analytics forwarding; [onThreatDetected] stays available for the
   /// freeRASP-style callback API.
