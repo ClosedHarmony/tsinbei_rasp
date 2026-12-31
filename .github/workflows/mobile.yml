@@ -1,0 +1,47 @@
+name: Mobile packaged scan
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/mobile.yml'
+      - 'tsinbei_rasp/example/integration_test/**'
+      - 'tsinbei_rasp/ios/**'
+      - 'tsinbei_rasp/android/**'
+      - 'tsinbei_rasp/lib/**'
+permissions:
+  contents: read
+jobs:
+  device:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: tsinbei_rasp/example
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - if: runner.os == 'macOS'
+        run: |
+          flutter create --platforms=ios .
+          device=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for group,devices in json.load(sys.stdin)["devices"].items() if "iOS" in group for d in devices if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          flutter test integration_test/scan_test.dart -d "$device"
+      - if: runner.os == 'Linux'
+        run: |
+          flutter create --platforms=android .
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - if: runner.os == 'Linux'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          working-directory: tsinbei_rasp/example
+          script: flutter test integration_test/scan_test.dart -d emulator-5554
