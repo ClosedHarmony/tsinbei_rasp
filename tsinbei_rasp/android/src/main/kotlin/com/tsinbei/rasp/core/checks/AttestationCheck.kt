@@ -44,6 +44,7 @@ internal object AttestationCheck : Check {
             val chain = generateAttestedKey(alias, challenge)
             parse(ctx, chain, challenge) + hardwareBacked(ctx, alias)
         } catch (t: Throwable) {
+            ctx.complete = false
             listOf(
                 ctx.event(
                     Stage.CRITICAL, Threat.SecureHardwareNotAvailable, Severity.INFO, "attestation_unavailable",
@@ -55,11 +56,22 @@ internal object AttestationCheck : Check {
         }
     }
 
+    fun evidence(challenge: ByteArray): List<ByteArray> {
+        require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && challenge.size in 16..128)
+        val alias = "rasp_proof_${java.util.UUID.randomUUID()}"
+        return try {
+            generateAttestedKey(alias, challenge).map { it.encoded }.also { require(it.size >= 2) }
+        } finally {
+            keyStore().deleteEntry(alias)
+        }
+    }
+
     private fun keyStore(): KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
 
     private fun generateAttestedKey(alias: String, challenge: ByteArray): List<X509Certificate> {
         val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
             .setKeySize(2048)
+            .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
             .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA512)
             .setAttestationChallenge(challenge)
             .build()

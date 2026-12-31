@@ -8,6 +8,8 @@ final class RaspManager {
     static let shared = RaspManager()
     private let queue = DispatchQueue(label: "com.tsinbei.rasp/checks", qos: .utility)
     private var timer: Timer?
+    private var generation = 0
+    private var complete = true // accessed on queue only
     private var observers: [NSObjectProtocol] = []
     private(set) var config: FlutterRaspConfig?
 
@@ -16,21 +18,24 @@ final class RaspManager {
         config = cfg
         ThreatDispatcher.shared.reset()
         ExecutionStateDispatcher.shared.reset()
-        RaspCore.initialize(configJson: cfg.toNativeConfig(withNtp: false))
-        restoreAnchor()
+        let session = generation
         registerObservers()
         queue.async {
-            self.runPhase(.fast)
+            self.complete = RaspCore.initialize(configJson: cfg.toNativeConfig(withNtp: false)) == 0
+            self.restoreAnchor()
+            self.runPhase(.fast, cfg, session)
             ExecutionStateDispatcher.shared.dispatch(event: .fastChecksFinished)
-            self.runPhase(.critical)
+            self.runPhase(.critical, cfg, session)
             ExecutionStateDispatcher.shared.dispatch(event: .criticalChecksFinished)
-            self.runPhase(.postponed)
+            self.runPhase(.postponed, cfg, session)
             ExecutionStateDispatcher.shared.dispatch(event: .postponedChecksFinished)
-            DispatchQueue.main.async { self.schedulePeriodic() }
+            DispatchQueue.main.async { if session == self.generation { self.schedulePeriodic() } }
         }
     }
 
     func stop() {
+        generation += 1
+        config = nil
         timer?.invalidate()
         timer = nil
         observers.forEach { NotificationCenter.default.removeObserver($0) }
@@ -39,10 +44,11 @@ final class RaspManager {
 
     /// Foreground again: re-run the postponed checks right away instead of waiting for the timer.
     func resume() {
-        guard config != nil else { return }
+        guard let cfg = config else { return }
+        let session = generation
         queue.async {
-            self.runPhase(.postponed)
-            DispatchQueue.main.async { self.schedulePeriodic() }
+            self.runPhase(.postponed, cfg, session)
+            DispatchQueue.main.async { if session == self.generation { self.schedulePeriodic() } }
         }
     }
 
@@ -63,12 +69,14 @@ final class RaspManager {
         }
     }
 
-    private func runPhase(_ phase: Phase) {
-        guard let cfg = config else { return }
+    private func runPhase(_ phase: Phase, _ cfg: FlutterRaspConfig, _ session: Int) {
+        guard DispatchQueue.main.sync(execute: { self.generation == session }) else { return }
         var events = [RaspEvent]()
         // Rust core: images, ports, csops, jailbreak paths, injected threads, drift.
-        if phase == .postponed { RaspCore.initialize(configJson: cfg.toNativeConfig(withNtp: true)) }
-        events += RaspCore.scan()
+        if phase == .postponed && RaspCore.initialize(configJson: cfg.toNativeConfig(withNtp: true)) != 0 { complete = false }
+        if phase != .critical {
+            if let native = RaspCore.scan() { events += native } else { complete = false }
+        }
         // Swift-only checks touch UIKit / Keychain and run on the main thread; they are cheap.
         let swiftChecks: [IosChecks.Check] = phase == .fast ? IosChecks.fast : phase == .critical ? IosChecks.critical : []
         if !swiftChecks.isEmpty {
@@ -77,15 +85,26 @@ final class RaspManager {
                 swiftChecks.forEach { events += $0(ctx) }
             }
         }
-        events.forEach { ThreatDispatcher.shared.dispatch($0) }
+        DispatchQueue.main.sync {
+            guard self.generation == session else { return }
+            for var event in events {
+                event.stage = phase.stage
+                ThreatDispatcher.shared.dispatch(event)
+            }
+            if phase == .postponed {
+                ThreatDispatcher.shared.dispatch(["type": "health", "complete": self.complete], key: "health")
+            }
+        }
         persistAnchor()
     }
 
     private func schedulePeriodic() {
+        guard let cfg = config, UIApplication.shared.applicationState == .active else { return }
+        let session = generation
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { [weak self] _ in
             guard let self else { return }
-            self.queue.async { self.runPhase(.postponed) }
+            self.queue.async { self.runPhase(.postponed, cfg, session) }
         }
     }
 
@@ -94,7 +113,7 @@ final class RaspManager {
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.resume()
         })
-        observers.append(center.addObserver(forName: UIApplicationWillResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.suspend()
         })
         observers.append(center.addObserver(forName: UIApplication.userDidTakeScreenshotNotification, object: nil, queue: nil) { _ in

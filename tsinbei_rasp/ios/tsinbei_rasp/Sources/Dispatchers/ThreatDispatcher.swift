@@ -27,14 +27,15 @@ final class ThreatDispatcher {
 
     func dispatch(_ payload: [String: Any], key: String) {
         lock.lock()
-        let isNew = seen.insert(key).inserted
+        if seen.count >= 256 { seen.removeAll() }
+        let isNew = key == "health" || seen.insert(key).inserted
         lock.unlock()
         guard isNew else { return }
         if let listener {
             DispatchQueue.main.async { listener(payload) }
         } else {
             lock.lock()
-            cache.append(payload)
+            if cache.count < 256 { cache.append(payload) }
             lock.unlock()
         }
     }

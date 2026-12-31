@@ -11,8 +11,6 @@ dependencies:
     sdk: flutter
   tsinbei_rasp:
     path: ../
-  aptabase_rasp:
-    path: ../../aptabase_rasp
 
 dev_dependencies:
   flutter_test:

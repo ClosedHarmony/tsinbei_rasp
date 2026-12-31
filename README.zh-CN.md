@@ -1,0 +1,9 @@
+# Tsinbei RASP 接入
+
+Flutter 项目将 Git 依赖固定到已验证的提交，子目录为 `tsinbei_rasp`。参照[独立示例](tsinbei_rasp/example/lib/main.dart)填写真实包名、签名和 Team ID。先订阅 `Rasp.instance.healthChanges` 和 `events`，再调用 `start`。移动端启动返回时检查可能仍在运行。结束时取消订阅并调用 `stop()`。无需配置 Aptabase、GMS 或商业授权。移动端时间检查可能访问 NTP 服务。
+
+`uninitialized` 为未启动，`scanning` 为检测中，`degraded` 为部分能力不可用，`failed` 为执行失败，`unsupported` 为平台不支持，`stopped` 为已停止。`findings` 表示本次运行曾有发现，`noFindings` 只表示已执行的检查没有报告风险。不要将这些本地状态用作授权凭证。
+
+可选的 `attestAndroid` 将服务端一次性挑战交给 Android Keystore，返回的 DER 证书链只交给宿主的 `verifyOnServer`。临时密钥随即删除。服务端须校验证书链、吊销状态、应用签名、硬件级别和启动状态，绑定账号、会话及操作，原子消费未过期的挑战。缺失证明时保留未验证状态。不要向分析平台上传证明材料或本地详情。
+
+[构建和验证矩阵](README.md#build-and-validation)列出各平台产物和限制。HarmonyOS NEXT 已编译 ARM64 核心及 HAR，使用 `DesktopConfig.expectedSigner` 传入证书 SHA-256 指纹。尚未在真机验证。Apple 平台需要先在 macOS 构建框架。

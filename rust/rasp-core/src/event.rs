@@ -53,7 +53,7 @@ pub struct ThreatEvent {
     pub severity: Severity,
     /// Short machine-readable reason, e.g. `frida_port_27042`.
     pub reason: String,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default)]
     pub details: BTreeMap<String, String>,
     /// Unix epoch milliseconds.
     pub timestamp_ms: u64,

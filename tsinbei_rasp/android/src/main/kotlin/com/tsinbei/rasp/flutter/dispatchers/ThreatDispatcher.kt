@@ -61,6 +61,8 @@ internal object ThreatDispatcher {
 
     /** Threat event map from the pipeline (or from the screen protector). */
     fun dispatch(payload: Map<String, Any?>) {
+        if (payload["type"] == "health") return deliver("health", payload, threatCache)
+        if (seen.size >= MAX_CACHE) seen.clear()
         val key = "threat|${payload["threat"]}|${payload["reason"]}|${payload["details"]}"
         if (!seen.add(key)) return
         deliver(key, payload, threatCache)

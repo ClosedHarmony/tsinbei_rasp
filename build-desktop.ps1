@@ -20,10 +20,9 @@ try {
     $targetDir = (cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).target_directory
     $built = 0
     foreach ($t in $Targets) {
-        cargo build --$profile --target $t
+        cargo build --locked --profile $profile.Replace('debug','dev') --target $t
         if ($LASTEXITCODE -ne 0) {
-            Write-Warning "cargo build failed for $t (toolchain for that target missing?); skipping"
-            continue
+            throw "cargo build failed for $t"
         }
         $built++
         $arch = if ($t -like 'aarch64*') { 'arm64' } else { 'x64' }

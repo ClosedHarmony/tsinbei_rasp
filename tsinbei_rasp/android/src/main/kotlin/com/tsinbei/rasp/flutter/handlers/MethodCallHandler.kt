@@ -11,6 +11,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.tsinbei.rasp.core.RaspConfig
 import com.tsinbei.rasp.core.RaspManager
+import com.tsinbei.rasp.core.checks.AttestationCheck
 import com.tsinbei.rasp.flutter.Utils
 import com.tsinbei.rasp.flutter.dispatchers.ExecutionStateDispatcher
 import com.tsinbei.rasp.flutter.dispatchers.ThreatDispatcher
@@ -69,6 +70,20 @@ internal class MethodCallHandler : MethodChannel.MethodCallHandler, LifecycleEve
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "start" -> start(call, result)
+            "attest" -> {
+                val challenge = call.arguments as? ByteArray
+                if (challenge == null || !backgroundHandler.post {
+                    val proof = runCatching { AttestationCheck.evidence(challenge) }
+                    mainHandler.post {
+                        proof.fold({ result.success(it) }, { result.error("unavailable", "Key attestation unavailable", null) })
+                    }
+                }) result.error("unavailable", "Attestation worker unavailable", null)
+            }
+            "stop" -> {
+                RaspManager.stop()
+                ThreatDispatcher.reset()
+                result.success(null)
+            }
             "addToWhitelist" -> addToWhitelist(call, result)
             "getAppIcon" -> getAppIcon(call, result)
             "blockScreenCapture" -> blockScreenCapture(call, result)

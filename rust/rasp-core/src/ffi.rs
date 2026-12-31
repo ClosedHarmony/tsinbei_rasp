@@ -9,7 +9,7 @@ use once_cell::sync::Lazy;
 use std::ffi::{c_char, CStr, CString};
 use std::sync::Mutex;
 
-static CONFIG: Lazy<Mutex<RaspConfig>> = Lazy::new(|| Mutex::new(RaspConfig::default()));
+static CONFIG: Lazy<Mutex<Option<RaspConfig>>> = Lazy::new(|| Mutex::new(None));
 
 #[no_mangle]
 pub extern "C" fn rasp_version() -> *const c_char {
@@ -20,12 +20,14 @@ pub extern "C" fn rasp_version() -> *const c_char {
 /// Initialise with a JSON `RaspConfig`. Returns 0 on success, 1 on a parse error, 2 on a null pointer.
 #[no_mangle]
 pub extern "C" fn rasp_init(config_json: *const c_char) -> i32 {
+    let Ok(mut config) = CONFIG.lock() else { return 3 };
+    *config = None;
     if config_json.is_null() { return 2; }
     let s: String = unsafe { CStr::from_ptr(config_json) }.to_string_lossy().into_owned();
     match serde_json::from_str::<RaspConfig>(&s) {
         Ok(c) => {
             platform::harden(&c);
-            *CONFIG.lock().unwrap() = c;
+            *config = Some(c);
             0
         }
         Err(_) => 1,
@@ -35,9 +37,11 @@ pub extern "C" fn rasp_init(config_json: *const c_char) -> i32 {
 /// Run every check and return a JSON `ScanReport`. Never panics across the boundary.
 #[no_mangle]
 pub extern "C" fn rasp_scan() -> *mut c_char {
-    let cfg = CONFIG.lock().unwrap().clone();
-    let report = std::panic::catch_unwind(|| crate::scan(&*platform::platform(), &cfg)).unwrap_or_default();
-    to_c_string(serde_json::to_string(&report).unwrap_or_else(|_| "{\"events\":[],\"duration_ms\":0}".into()))
+    std::panic::catch_unwind(|| {
+        let cfg = CONFIG.lock().ok()?.clone()?;
+        let report = crate::scan(&*platform::platform(), &cfg);
+        serde_json::to_string(&report).ok().map(to_c_string)
+    }).ok().flatten().unwrap_or(std::ptr::null_mut())
 }
 
 /// Merge events produced by the platform adapter (Kotlin/Swift) into the same schema so the
@@ -100,4 +104,4 @@ fn to_c_string(s: String) -> *mut c_char { CString::new(s).map(|c| c.into_raw())
 
 /// Convenience for Kotlin: is the given threat enabled in the current config?
 #[allow(dead_code)]
-pub fn enabled(t: Threat) -> bool { CONFIG.lock().unwrap().enabled(t) }
+pub fn enabled(t: Threat) -> bool { CONFIG.lock().is_ok_and(|cfg| cfg.as_ref().is_some_and(|c| c.enabled(t))) }

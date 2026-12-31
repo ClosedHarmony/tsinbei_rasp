@@ -38,16 +38,23 @@ internal object DeviceBindingCheck : Check {
             else -> Unit
         }
 
-        val storedAndroidId = prefs.getString(KEY_ANDROID_ID, null)
-        val androidId = Settings.Secure.ANDROID_ID
-        if (storedAndroidId != null && androidId != storedAndroidId) {
+        // Older versions stored the settings key name. Establish a new baseline once.
+        val storedAndroidId = prefs.getString(KEY_ANDROID_ID, null)?.takeUnless { it == Settings.Secure.ANDROID_ID }
+        val androidId = Settings.Secure.getString(ctx.context.contentResolver, Settings.Secure.ANDROID_ID)
+            ?.takeIf { it.isNotBlank() }?.let { id ->
+                MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }
+            }
+        if (androidId == null) ctx.complete = false
+        if (storedAndroidId != null && androidId != null && androidId != storedAndroidId) {
             out += ctx.event(Stage.CRITICAL, Threat.DeviceBinding, Severity.WARNING, "android_id_changed")
         }
 
-        if (currentKey == null && createKey()) {
-            publicKeyHash()?.let { prefs.edit().putString(KEY_PUBKEY_HASH, it).apply() }
+        if (storedKey == null) {
+            val initial = currentKey ?: if (createKey()) publicKeyHash() else null
+            if (initial == null) ctx.complete = false
+            else prefs.edit().putString(KEY_PUBKEY_HASH, initial).apply()
         }
-        if (storedAndroidId == null) {
+        if (storedAndroidId == null && androidId != null) {
             prefs.edit().putString(KEY_ANDROID_ID, androidId).apply()
         }
         return out

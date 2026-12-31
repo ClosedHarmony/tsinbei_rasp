@@ -5,7 +5,6 @@ import UIKit
 /// Same surface as upstream freeRASP; detections arrive as full event maps.
 public class SwiftRaspPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     static let instance = SwiftRaspPlugin()
-    private let startQueue = DispatchQueue(label: "com.tsinbei.rasp/start", qos: .userInitiated)
     private override init() {}
 
     public static func register(with registrar: FlutterPluginRegistrar) {
@@ -23,6 +22,9 @@ public class SwiftRaspPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         switch call.method {
         case "start":
             start(configJson: args["config"] as? String, result: result)
+        case "stop":
+            RaspManager.shared.stop()
+            result(nil)
         case "blockScreenCapture":
             blockScreenCapture(enable: args["enable"] as? Bool, result: result)
         case "isScreenCaptureBlocked":
@@ -44,10 +46,8 @@ public class SwiftRaspPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
             result(FlutterError(code: "configuration-exception", message: "Unable to decode configuration", details: nil))
             return
         }
-        startQueue.async {
-            RaspManager.shared.start(flutterConfig)
-            DispatchQueue.main.async { result(nil) }
-        }
+        RaspManager.shared.start(flutterConfig)
+        result(nil)
     }
 
     private func blockScreenCapture(enable: Bool?, result: @escaping FlutterResult) {

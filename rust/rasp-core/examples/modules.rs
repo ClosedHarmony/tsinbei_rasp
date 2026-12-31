@@ -2,6 +2,10 @@
 //! covered by them. `cargo run --example modules --release`.
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
+#[cfg(not(windows))]
+fn main() { eprintln!("This module inventory example requires Windows."); }
+
+#[cfg(windows)]
 fn main() {
     let modules = rasp_core::platform::windows::loaded_modules_for_debug();
     eprintln!("{} modules via ToolHelp", modules.len());

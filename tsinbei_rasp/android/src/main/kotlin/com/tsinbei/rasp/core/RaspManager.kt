@@ -60,6 +60,8 @@ internal object RaspManager {
     @Volatile var isRunning = false
         private set
     @Volatile private var resumed = false
+    @Volatile private var generation = 0L
+    private var complete = true // worker thread only
     @Volatile private var overlayBlocked = false
 
     /** `RaspEvent.toFlutterMap()` payloads (main thread). */
@@ -100,15 +102,20 @@ internal object RaspManager {
         config = cfg
         NativeCore.load()
         // The fast phase stays offline; the postponed phase enables the NTP drift check.
-        NativeCore.init(cfg.toNativeJson(withNtp = false).toString())
-        restoreTimeAnchor(app)
+        val session = generation
         isRunning = true
         handler.post {
+            if (session != generation) return@post
+            complete = NativeCore.init(cfg.toNativeJson(withNtp = false).toString()) == 0
+            restoreTimeAnchor(app)
             runPhase(Stage.FAST)
+            if (session != generation) return@post
             onMain { executionStateSink?.invoke(RaspExecutionStateEvent.FastChecksFinished.value) }
             runPhase(Stage.CRITICAL)
+            if (session != generation) return@post
             onMain { executionStateSink?.invoke(RaspExecutionStateEvent.CriticalChecksFinished.value) }
             runPhase(Stage.POSTPONED)
+            if (session != generation) return@post
             onMain { executionStateSink?.invoke(RaspExecutionStateEvent.PostponedChecksFinished.value) }
             handler.postDelayed(periodic, PERIODIC_INTERVAL_MS)
         }
@@ -116,7 +123,8 @@ internal object RaspManager {
 
     fun stop() {
         isRunning = false
-        handler.removeCallbacks(periodic)
+        generation++
+        handler.removeCallbacksAndMessages(null)
         OngoingCallDetector.stop(appContext)
     }
 
@@ -132,16 +140,25 @@ internal object RaspManager {
 
     /** Runs the checks of one phase on the worker thread and forwards every event. */
     private fun runPhase(stage: String) {
+        val session = generation
+        if (!isRunning) return
         val app = appContext ?: return
         val cfg = config ?: return
-        if (stage == Stage.POSTPONED) NativeCore.init(cfg.toNativeJson(withNtp = true).toString())
+        if (stage == Stage.POSTPONED && NativeCore.init(cfg.toNativeJson(withNtp = true).toString()) != 0) complete = false
         val ctx = RaspContext(app, cfg)
         val checks = when (stage) {
             Stage.FAST -> fast
             Stage.CRITICAL -> critical
             else -> postponed
         }
-        checks.flatMap { safely(stage, it, ctx) }.forEach { event -> onMain { eventSink?.invoke(event.toFlutterMap()) } }
+        val events = checks.flatMap { safely(stage, it, ctx) }
+        complete = complete && ctx.complete
+        val healthy = complete
+        onMain {
+            if (session != generation) return@onMain
+            events.forEach { event -> eventSink?.invoke(event.copy(stage = stage).toFlutterMap()) }
+            if (stage == Stage.POSTPONED) eventSink?.invoke(mapOf("type" to "health", "complete" to healthy))
+        }
         persistTimeAnchor(app)
     }
 

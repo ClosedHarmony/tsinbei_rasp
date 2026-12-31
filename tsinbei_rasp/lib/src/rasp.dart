@@ -1,11 +1,25 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:tsinbei_rasp/src/desktop_rasp_binding.dart';
+import 'dart:isolate';
+import 'desktop_unsupported.dart'
+    if (dart.library.ffi) 'desktop_rasp_binding.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:tsinbei_rasp/tsinbei_rasp.dart';
+
+/// Local observation only. A completed scan never proves device integrity.
+enum RaspHealth {
+  uninitialized,
+  scanning,
+  failed,
+  degraded,
+  noFindings,
+  findings,
+  unsupported,
+  stopped
+}
 
 /// Creates a [Rasp] instance that communicates over the given channels.
 ///
@@ -74,6 +88,28 @@ class Rasp {
   /// Initialize Rasp lazily/obtain current instance of Rasp.
   static Rasp get instance => _instance;
 
+  /// Sends DER certificates to a host-supplied backend. The ephemeral key is
+  /// discarded. Only the backend can establish trust or grant access.
+  Future<T> attestAndroid<T>({
+    required Future<Uint8List> Function() issueChallenge,
+    required Future<T> Function(List<Uint8List> chain) verifyOnServer,
+  }) async {
+    if (kIsWeb || !Platform.isAndroid) {
+      throw UnsupportedPlatformException(
+          message: 'Android Key Attestation required');
+    }
+    final challenge = await issueChallenge();
+    if (challenge.length < 16 || challenge.length > 128) {
+      throw ArgumentError('Expected 16 to 128 challenge bytes');
+    }
+    final chain =
+        await _methodChannel.invokeListMethod<Uint8List>('attest', challenge);
+    if (chain == null || chain.length < 2 || chain.any((der) => der.isEmpty)) {
+      throw StateError('Missing certificate chain');
+    }
+    return verifyOnServer(chain);
+  }
+
   /// [MethodChannel] used to interact with native platform.
   final MethodChannel _methodChannel;
 
@@ -87,7 +123,56 @@ class Rasp {
   StreamSubscription<Object?>? _streamSubscription;
   StreamSubscription<RaspExecutionState>? _executionStateSubscription;
 
-  Stream<Object?>? _events;
+  final _legacy = StreamController<Object?>.broadcast();
+  final _health = StreamController<RaspHealth>.broadcast();
+  RaspHealth _status = RaspHealth.uninitialized;
+  RaspHealth get health => _status;
+  Stream<RaspHealth> get healthChanges => _health.stream;
+  StreamSubscription<dynamic>? _mobile;
+  Timer? _deadline;
+  int _generation = 0;
+  bool _degraded = false;
+
+  void _setHealth(RaspHealth next) {
+    if (next != RaspHealth.scanning) _deadline?.cancel();
+    if (_status == next) return;
+    _status = next;
+    _health.add(next);
+  }
+
+  void _receive(dynamic payload) {
+    try {
+      if (payload is Map && payload['type'] == 'health') {
+        _degraded |= payload['complete'] != true;
+        _setHealth(_degraded
+            ? RaspHealth.degraded
+            : _eventBuffer.isEmpty
+                ? RaspHealth.noFindings
+                : RaspHealth.findings);
+      } else if (payload is Map && payload['threat'] is String) {
+        final event = RaspEvent.fromJson(payload.cast<String, dynamic>());
+        _emit(event);
+        _legacy.add(event.threatCode);
+        if (_status == RaspHealth.noFindings) _setHealth(RaspHealth.findings);
+      } else if (payload is int ||
+          payload is Map &&
+              (payload['type'] == 'malware' ||
+                  payload['type'] == 'ongoingCall')) {
+        if (payload is int) ThreatX.fromInt(payload);
+        _legacy.add(payload);
+        if (payload is int || payload['type'] == 'malware') {
+          _degraded = true;
+          _setHealth(RaspHealth.degraded);
+        }
+      } else {
+        throw const FormatException('Unknown native payload');
+      }
+    } on Object {
+      _degraded = true;
+      _setHealth(RaspHealth.degraded);
+    }
+  }
+
   Stream<Threat>? _onThreatDetected;
   Stream<RaspExecutionState>? _onRaspExecutionState;
 
@@ -122,27 +207,16 @@ class Rasp {
     _onThreatDetected = _threatEvents
         .where((event) => event is int)
         .cast<int>()
-        .map((code) => _decodeOrAbort(code, ThreatX.fromInt));
+        .map((code) => _decode(code, ThreatX.fromInt));
 
     return _onThreatDetected!;
   }
 
   /// Broadcast stream of all events of the threat channel: an [int] threat
   /// code, or a map with the payload of a malware or ongoing call detection.
-  Stream<Object?> get _threatEvents => _events ??= (_isDesktop
+  Stream<Object?> get _threatEvents => _isDesktop
       ? _eventController.stream.map<Object?>((e) => e.threatCode)
-      : _eventChannel
-          .receiveBroadcastStream()
-          .handleError(_handleStreamError)
-          .map<Object?>((payload) {
-          // Adapters send either a legacy threat code or a full RaspEvent map.
-          if (payload is Map && payload['threat'] is String) {
-            final event = RaspEvent.fromJson(payload.cast<String, dynamic>());
-            _emit(event);
-            return event.threatCode;
-          }
-          return payload;
-        }));
+      : _legacy.stream;
 
   /// Returns a broadcast stream. When RASP execution state changes
   /// [onRaspExecutionState] receives what state it is.
@@ -154,7 +228,7 @@ class Rasp {
     _onRaspExecutionState = _executionStateChannel
         .receiveBroadcastStream()
         .cast<int>()
-        .map((code) => _decodeOrAbort(code, RaspExecutionStateX.fromInt))
+        .map((code) => _decode(code, RaspExecutionStateX.fromInt))
         .handleError(_handleStreamError);
 
     return _onRaspExecutionState!;
@@ -165,15 +239,41 @@ class Rasp {
   /// Throws a [ConfigurationException] when the config for the current
   /// platform is missing, or a [RaspException] when the start fails.
   Future<void> start(RaspConfig config) async {
-    _checkConfig(config);
-    if (_isDesktop) return _startDesktop(config);
+    final generation = ++_generation;
+    _periodicTimer?.cancel();
+    _deadline?.cancel();
+    _eventBuffer.clear();
+    _seenFindings.clear();
+    _lastScan = null;
+    _degraded = false;
+    _setHealth(RaspHealth.scanning);
+    _deadline =
+        Timer(const Duration(seconds: 45), () => _setHealth(RaspHealth.failed));
     try {
+      _checkConfig(config);
+      if (_isDesktop) {
+        await _startDesktop(config, generation);
+        return;
+      }
+      await _mobile?.cancel();
+      if (generation != _generation) return;
+      _mobile = _eventChannel.receiveBroadcastStream().listen(_receive,
+          onError: (Object _) => _setHealth(RaspHealth.failed),
+          onDone: () => _setHealth(RaspHealth.failed));
       await _methodChannel.invokeMethod<void>(
         'start',
         {'config': jsonEncode(config.toJson())},
       );
-    } on PlatformException catch (e) {
-      throw RaspException.fromPlatformException(e);
+    } on Object catch (e) {
+      if (generation == _generation) {
+        _setHealth(e is UnsupportedPlatformException
+            ? RaspHealth.unsupported
+            : RaspHealth.failed);
+        await _mobile?.cancel();
+        _mobile = null;
+      }
+      if (e is PlatformException) throw RaspException.fromPlatformException(e);
+      rethrow;
     }
   }
 
@@ -381,8 +481,19 @@ class Rasp {
     }
   }
 
-  /// Stops the periodic desktop scan (mobile detection is tied to the activity lifecycle).
+  /// Stops collection. Existing stream listeners remain attached for a restart.
   void stop() {
+    ++_generation;
+    _deadline?.cancel();
+    if (_mobile != null) {
+      unawaited(_mobile?.cancel());
+      _mobile = null;
+      unawaited(
+          _methodChannel.invokeMethod<void>('stop').catchError((Object _) {}));
+    }
+    _eventBuffer.clear();
+    _lastScan = null;
+    _setHealth(RaspHealth.stopped);
     _periodicTimer?.cancel();
     _periodicTimer = null;
   }
@@ -431,6 +542,10 @@ class Rasp {
   }
 
   void _checkConfig(RaspConfig config) {
+    if (kIsWeb)
+      throw UnsupportedPlatformException(
+          message: 'Web has no native RASP engine');
+    if (_isDesktop) return;
     if (defaultTargetPlatform == TargetPlatform.android) {
       if (config.androidConfig == null) {
         throw const ConfigurationException(
@@ -447,11 +562,6 @@ class Rasp {
       }
       return;
     }
-    if (_isDesktop) {
-      // Desktop config is optional: without pins the integrity checks are skipped
-      // and only environment checks (debugger, hooks, injection, VPN, drift) run.
-      return;
-    }
     throw UnsupportedPlatformException(
       message: 'Platform is not supported: $defaultTargetPlatform',
     );
@@ -463,7 +573,11 @@ class Rasp {
   // ---------------------------------------------------------------------------
 
   static bool get _isDesktop =>
-      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+      !kIsWeb &&
+      (Platform.isWindows ||
+          Platform.isLinux ||
+          Platform.isMacOS ||
+          Platform.operatingSystem == 'ohos');
 
   /// Full detection events (threat, severity, reason, details). Use this stream
   /// for analytics forwarding; [onThreatDetected] stays available for the
@@ -502,33 +616,73 @@ class Rasp {
       StreamController<RaspEvent>.broadcast();
   Timer? _periodicTimer;
 
-  Future<void> _startDesktop(RaspConfig config) async {
+  Future<void> _startDesktop(RaspConfig config, int generation) async {
     final binding = DesktopRaspBinding.instance;
     if (binding == null) {
-      // The core is not bundled (prebuilt library missing): report once, skip detection.
-      debugPrint('freerasp: native core not found; desktop detection disabled. '
-          'Run build-desktop.ps1 / build-desktop.sh in the rasp-sdk directory.');
-      return;
+      throw StateError('Native RASP library missing');
     }
     binding.init(config.desktopConfig ?? DesktopConfig());
-    await _scanDesktop();
+    if (Platform.operatingSystem == 'ohos') {
+      final expected = config.desktopConfig?.expectedSigner;
+      if (expected != null) {
+        String normalize(String s) => s.replaceAll(':', '').toLowerCase();
+        if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(normalize(expected))) {
+          throw ArgumentError(
+              'Expected a SHA-256 signing certificate fingerprint');
+        }
+        try {
+          final signer = await _methodChannel.invokeMethod<String>('signer');
+          if (generation != _generation) return;
+          if (signer == null || normalize(signer).length != 64) {
+            _degraded = true;
+          } else if (normalize(signer) != normalize(expected)) {
+            _emit(RaspEvent(
+                threat: Threat.appIntegrity,
+                severity: RaspSeverity.critical,
+                reason: 'bundle_signer_mismatch',
+                timestampMs: DateTime.now().millisecondsSinceEpoch));
+          }
+        } on Object {
+          if (generation != _generation) return;
+          _degraded = true;
+        }
+      }
+    }
+    await _scanDesktop(generation);
+    if (generation != _generation) return;
     // Postponed phase: environment can change while the app runs (debugger attach, frida start, VPN on).
     _periodicTimer?.cancel();
-    _periodicTimer = Timer.periodic(const Duration(minutes: 2), (_) => _scanDesktop());
+    _periodicTimer = Timer.periodic(const Duration(minutes: 2), (_) async {
+      if (_status == RaspHealth.scanning) return;
+      try {
+        await _scanDesktop(generation);
+      } on Object {
+        if (generation == _generation) _setHealth(RaspHealth.failed);
+      }
+    });
   }
 
-  Future<void> _scanDesktop() async {
-    final binding = DesktopRaspBinding.instance;
-    if (binding == null) return;
-    final report = binding.scan();
+  static RaspScanReport _readNative() => DesktopRaspBinding.instance!.scan();
+
+  Future<void> _scanDesktop(int generation) async {
+    _setHealth(RaspHealth.scanning);
+    final report = await Isolate.run(_readNative);
+    if (generation != _generation) return;
     _lastScan = report;
     // The periodic scan re-reports every persistent finding; emit each distinct
     // finding once (the buffer keeps the first occurrence for late listeners).
     for (final e in report.events) {
+      if (_seenFindings.length >= _eventBufferLimit)
+        _seenFindings.remove(_seenFindings.first);
       if (_seenFindings.add('${e.threat.name}|${e.reason}|${e.details}')) {
         _emit(e);
       }
     }
+    _setHealth(_degraded
+        ? RaspHealth.degraded
+        : _eventBuffer.isEmpty
+            ? RaspHealth.noFindings
+            : RaspHealth.findings);
   }
 
   final Set<String> _seenFindings = {};
@@ -553,12 +707,12 @@ class Rasp {
   void _dispatchThreatEvent(ThreatCallback callback, Object? event) {
     switch (event) {
       case final int code:
-        _dispatchThreat(callback, _decodeOrAbort(code, ThreatX.fromInt));
+        _dispatchThreat(callback, _decode(code, ThreatX.fromInt));
       case final Map<Object?, Object?> payload:
         _dispatchPayload(callback, payload);
       default:
         // Unknown data came from the native platform.
-        exit(127);
+        _setHealth(RaspHealth.degraded);
     }
   }
 
@@ -581,10 +735,11 @@ class Rasp {
           final state = CallState.values.byName(payload['state']! as String);
           deliver = () => callback.onOngoingCall?.call(state);
         default:
-          exit(127);
+          throw const FormatException('Unknown native payload type');
       }
     } on Object {
-      exit(127);
+      _setHealth(RaspHealth.degraded);
+      return;
     }
     deliver();
   }
@@ -663,16 +818,15 @@ class Rasp {
 
   /// Decodes a [code] received from the native platform.
   ///
-  /// An unknown code means that the communication with the native platform was
-  /// tampered with, so the app is terminated, like in the other freeRASP
-  /// plugins.
-  static T _decodeOrAbort<T>(int code, T Function(int) decode) {
+  /// Unknown codes can indicate a version mismatch.
+  T _decode<T>(int code, T Function(int) decode) {
     try {
       return decode(code);
       // fromInt reports an unknown code with an ArgumentError.
       // ignore: avoid_catching_errors
     } on ArgumentError {
-      exit(127);
+      _setHealth(RaspHealth.degraded);
+      throw FormatException('Unknown native event code $code');
     }
   }
 

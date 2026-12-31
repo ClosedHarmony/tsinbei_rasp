@@ -2,7 +2,6 @@ package com.tsinbei.rasp.core.checks
 
 import com.tsinbei.rasp.core.NativeCore
 import com.tsinbei.rasp.core.RaspEvent
-import com.tsinbei.rasp.core.Stage
 import org.json.JSONObject
 
 /**
@@ -12,12 +11,10 @@ import org.json.JSONObject
  */
 internal object NativeScanCheck : Check {
     override fun run(ctx: RaspContext): List<RaspEvent> {
-        val json = NativeCore.scan() ?: return emptyList()
-        return runCatching {
-            val events = JSONObject(json).optJSONArray("events") ?: return emptyList()
-            (0 until events.length()).mapNotNull { i ->
-                events.optJSONObject(i)?.let(RaspEvent::fromJson)
-            }.map { it.copy(stage = Stage.FAST) }
-        }.getOrDefault(emptyList())
+        val events = JSONObject(checkNotNull(NativeCore.scan())).getJSONArray("events")
+        return (0 until events.length()).mapNotNull { i ->
+            runCatching { RaspEvent.fromJson(events.getJSONObject(i)) }.getOrNull()
+                .also { if (it == null) ctx.complete = false }
+        }
     }
 }

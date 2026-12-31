@@ -94,10 +94,10 @@ struct RaspEvent: Codable {
     }
 
     /// Parses the core's `ScanReport` JSON (`{"events": [...], "durationMs": n}`).
-    static func parse(_ json: String) -> [RaspEvent] {
+    static func parse(_ json: String) -> [RaspEvent]? {
         struct Report: Decodable { let events: [RaspEvent] }
         guard let data = json.data(using: .utf8),
-              let report = try? JSONDecoder().decode(Report.self, from: data) else { return [] }
+              let report = try? JSONDecoder().decode(Report.self, from: data) else { return nil }
         return report.events
     }
 }

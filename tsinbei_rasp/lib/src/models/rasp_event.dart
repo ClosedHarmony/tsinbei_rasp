@@ -29,8 +29,8 @@ class RaspEvent {
         threat: ThreatX.fromName(json['threat'] as String),
         severity: RaspSeverity.values.byName(json['severity'] as String),
         reason: json['reason'] as String,
-        details: (json['details'] as Map<String, dynamic>? ?? {})
-            .map((k, v) => MapEntry(k, v.toString())),
+        details: (json['details'] as Map? ?? const {})
+            .map((k, v) => MapEntry(k as String, v.toString())),
         timestampMs: (json['timestampMs'] as num).toInt(),
         stage: json['stage'] as String? ?? 'fast',
       );
@@ -74,10 +74,10 @@ class RaspEvent {
 class RaspScanReport {
   const RaspScanReport({required this.events, required this.durationMs});
   factory RaspScanReport.fromJson(Map<String, dynamic> json) => RaspScanReport(
-        events: ((json['events'] as List?) ?? const [])
+        events: (json['events'] as List)
             .map((e) => RaspEvent.fromJson(e as Map<String, dynamic>))
             .toList(),
-        durationMs: ((json['durationMs'] as num?) ?? 0).toInt(),
+        durationMs: (json['durationMs'] ?? json['duration_ms']) as int,
       );
   Map<String, dynamic> toJson() => {
         'events': events.map((e) => e.toJson()).toList(),

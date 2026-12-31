@@ -1,6 +1,6 @@
 name: tsinbei_rasp
-description: "Fork of freeRASP (Talsec, MIT) with a Rust detection core: Android, iOS and desktop (Windows/Linux/macOS) runtime application self-protection. Reports to your own Aptabase instead of Talsec's backend."
-version: 0.1.0
+description: "Local runtime risk signals for Flutter with a Rust core and optional host-managed reporting."
+version: 0.2.0-dev.1
 homepage: https://github.com/ClosedHarmony/tsinbei_rasp
 repository: https://github.com/ClosedHarmony/tsinbei_rasp
 publish_to: none
@@ -41,6 +41,8 @@ flutter:
         pluginClass: RaspPlugin
       ios:
         pluginClass: SwiftRaspPlugin
+      ohos:
+        pluginClass: TsinbeiRaspPlugin
       # Desktop: no platform-channel code. The Rust core is loaded through dart:ffi
       # (lib/src/desktop_rasp_binding.dart); these shells only bundle the prebuilt
       # library next to the executable (see build-desktop.ps1 / build-macos.sh).

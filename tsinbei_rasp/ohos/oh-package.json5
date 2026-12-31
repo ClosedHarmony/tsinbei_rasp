@@ -1,0 +1,8 @@
+{
+  "name": "tsinbei_rasp",
+  "version": "0.2.0",
+  "main": "index.ets",
+  "license": "MIT",
+  "dependencies": {"@ohos/flutter_ohos": "file:./har/flutter.har"},
+  "modelVersion": "6.0.0"
+}

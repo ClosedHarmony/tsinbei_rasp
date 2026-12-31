@@ -51,6 +51,6 @@ objc2-foundation = { version = "0.2", features = ["NSBundle", "NSString", "NSDic
 opt-level = "z"
 lto = true
 codegen-units = 1
-panic = "abort"
+panic = "unwind"
 strip = true
 

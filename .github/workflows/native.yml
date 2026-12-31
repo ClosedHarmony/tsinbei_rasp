@@ -1,0 +1,65 @@
+name: Native SDK
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, ubuntu-22.04, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --manifest-path rust/rasp-core/Cargo.toml
+      - if: runner.os == 'Windows'
+        run: |
+          rustup target add aarch64-pc-windows-msvc
+          ./build-desktop.ps1
+          Resolve-Path tsinbei_rasp/prebuilt/x64 | Select-Object -ExpandProperty Path >> $env:GITHUB_PATH
+      - if: runner.os == 'Linux'
+        run: |
+          bash build-desktop.sh
+          echo "LD_LIBRARY_PATH=$PWD/tsinbei_rasp/prebuilt/x64:$PWD/tsinbei_rasp/prebuilt/arm64" >> "$GITHUB_ENV"
+      - if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          bash build-desktop.sh
+          bash build-ios.sh
+          echo "DYLD_LIBRARY_PATH=$(dirname "$(find tsinbei_rasp/macos -name librasp_core.dylib -print -quit | xargs realpath)")" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.runner }}
+          if-no-files-found: error
+          path: |
+            tsinbei_rasp/prebuilt/**
+            tsinbei_rasp/**/rasp_core.xcframework/**
+      - uses: subosito/flutter-action@v2
+        if: runner.arch != 'ARM64' || runner.os == 'macOS'
+        with:
+          channel: stable
+      - if: runner.arch != 'ARM64' || runner.os == 'macOS'
+        working-directory: tsinbei_rasp
+        run: flutter test --dart-define=RASP_NATIVE=true
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: cargo install cargo-ndk --locked
+      - run: cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../../tsinbei_rasp/android/src/main/jniLibs build --locked --release
+        working-directory: rust/rasp-core
+      - working-directory: tsinbei_rasp/example
+        run: |
+          flutter create --platforms=android .
+          flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: tsinbei_rasp/android/src/main/jniLibs

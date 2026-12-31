@@ -14,8 +14,8 @@ enum RaspCore {
 
     /// Every event the core finds in one pass (dyld images, Frida port, csops flags, jailbreak paths ...).
     @discardableResult
-    static func scan() -> [RaspEvent] {
-        guard let pointer = rasp_scan() else { return [] }
+    static func scan() -> [RaspEvent]? {
+        guard let pointer = rasp_scan() else { return nil }
         defer { rasp_string_free(pointer) }
         return RaspEvent.parse(String(cString: pointer))
     }

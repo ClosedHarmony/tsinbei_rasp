@@ -44,6 +44,7 @@ class DesktopRaspBinding {
             : 'librasp_core.so';
     final dir = File(Platform.resolvedExecutable).parent.path;
     for (final candidate in [
+      if (Platform.isMacOS) '$dir/../Frameworks/$name',
       '$dir${Platform.pathSeparator}$name', // Windows bundle
       '$dir${Platform.pathSeparator}lib${Platform.pathSeparator}$name', // Linux bundle
     ]) {
@@ -89,7 +90,7 @@ class DesktopRaspBinding {
   RaspScanReport scan() {
     final p = _scan();
     if (p == nullptr) {
-      return const RaspScanReport(events: [], durationMs: 0);
+      throw StateError('Native scan unavailable or failed');
     }
     try {
       return RaspScanReport.fromJson(

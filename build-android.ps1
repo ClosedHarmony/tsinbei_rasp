@@ -27,7 +27,7 @@ Write-Host "cargo-ndk -> $jniLibs [$profile] targets: $($Targets -join ', ')"
 # cargo-ndk reads the crate's manifest from the working directory.
 Push-Location $crate
 try {
-    cargo ndk -t ($Targets -join ',') -o $jniLibs build --$profile
+    cargo ndk -t ($Targets -join ',') -o $jniLibs build --locked --profile $profile.Replace('debug','dev')
     if ($LASTEXITCODE -ne 0) { throw "cargo-ndk failed with exit code $LASTEXITCODE" }
 } finally {
     Pop-Location

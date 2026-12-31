@@ -14,8 +14,9 @@ private const val TAG = "RaspCheck"
 
 /** Shared inputs for one detection pass; cheap to build, reused by every check in a phase. */
 internal class RaspContext(val context: Context, val config: RaspConfig) {
+    var complete = true
     val pm: PackageManager get() = context.packageManager
-    val packageName: String get() = config.packageName
+    val packageName: String get() = context.packageName
 
     val app: ApplicationInfo by lazy { pm.getApplicationInfo(packageName, 0) }
 
@@ -72,6 +73,7 @@ internal inline fun safely(stage: String, check: Check, ctx: RaspContext): List<
     try {
         check.run(ctx)
     } catch (t: Throwable) {
+        ctx.complete = false
         Log.d(TAG, "${check.javaClass.simpleName} failed during $stage stage", t)
         emptyList()
     }

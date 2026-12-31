@@ -17,10 +17,10 @@ internal object IntegrityCheck : Check {
     override fun run(ctx: RaspContext): List<RaspEvent> {
         val out = mutableListOf<RaspEvent>()
 
-        if (ctx.app.packageName != ctx.packageName) {
+        if (ctx.packageName != ctx.config.packageName) {
             out += ctx.event(
                 Stage.FAST, Threat.AppIntegrity, Severity.CRITICAL, "package_name_mismatch",
-                "expected" to ctx.packageName, "actual" to ctx.app.packageName,
+                "expected" to ctx.config.packageName, "actual" to ctx.packageName,
             )
         }
 
@@ -33,6 +33,7 @@ internal object IntegrityCheck : Check {
         val fromApk = ApkSigningBlock.certificateHashes(File(ctx.app.sourceDir))
 
         if (fromPm.isEmpty()) {
+            ctx.complete = false
             out += ctx.event(Stage.FAST, Threat.AppIntegrity, Severity.WARNING, "signing_certificates_unavailable")
         } else if (fromPm.none { it in expected }) {
             out += mismatch(ctx, expected, fromPm, "packageManager")
