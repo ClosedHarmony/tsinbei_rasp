@@ -32,10 +32,8 @@ RASP_EXPORT char *rasp_normalize_events(const char *events_json);
 /* Aptabase-ready flat string properties for one JSON `ThreatEvent` (caller frees). */
 RASP_EXPORT char *rasp_event_properties(const char *event_json);
 
-/* Time-drift anchor (wall-clock ms, monotonic ms) persisted by the host between launches. */
+/* Monotonic timestamps are process-local. Never restore them across launches. */
 RASP_EXPORT void rasp_time_anchor_set(uint64_t wall_ms, uint64_t mono_ms);
-RASP_EXPORT int64_t rasp_time_anchor_wall(void); /* -1 when unset */
-RASP_EXPORT int64_t rasp_time_anchor_mono(void); /* -1 when unset */
 
 /* Legacy struct form of the anchor used by desktop FFI. */
 typedef struct rasp_anchor {

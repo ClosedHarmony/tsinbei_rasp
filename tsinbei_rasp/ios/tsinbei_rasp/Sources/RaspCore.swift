@@ -20,14 +20,4 @@ enum RaspCore {
         return RaspEvent.parse(String(cString: pointer))
     }
 
-    static func setAnchor(wallMs: UInt64, monoMs: UInt64) {
-        rasp_time_anchor_set(wallMs, monoMs)
-    }
-
-    static func anchor() -> (wallMs: UInt64, monoMs: UInt64)? {
-        let wall = rasp_time_anchor_wall()
-        let mono = rasp_time_anchor_mono()
-        guard wall >= 0, mono >= 0 else { return nil }
-        return (UInt64(wall), UInt64(mono))
-    }
 }

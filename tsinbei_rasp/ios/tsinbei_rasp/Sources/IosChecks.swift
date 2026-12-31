@@ -23,8 +23,6 @@ enum IosChecks {
         static let idfv = "com.tsinbei.rasp.idfv"
         static let bindingCreated = "com.tsinbei.rasp.bindingCreated"
         static let externalId = "com.tsinbei.rasp.externalId"
-        static let anchorWall = "com.tsinbei.rasp.anchorWallMs"
-        static let anchorMono = "com.tsinbei.rasp.anchorMonoMs"
     }
 
     private static let jailbreakSchemes = ["cydia://", "sileo://", "zbra://", "filza://", "undecimus://", "dopamine://", "palera1n://"]

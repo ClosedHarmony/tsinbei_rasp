@@ -1,6 +1,6 @@
 # Tsinbei RASP 接入
 
-[独立 Node.js 验证器](verifier/README.md)提供 App Attest 注册和断言验证接口。已测试软件签名、重放拒绝与计数器检查，尚未验证 Apple 真机注册。
+[独立 Node.js 验证器](verifier/README.md)提供 Android 证书链校验和 Apple App Attest 注册及断言接口。已测试不受信任的证书链、软件签名、重放拒绝与计数器检查。Android API 35 x86_64 模拟器已验证两轮启动和包名错配检测，尚未验证真机证明。
 
 `attestApple` 需要 App Attest 权限和支持的 iOS 真机。首次注册不传 `keyId`，后续使用服务端接受的密钥标识发起断言。服务端必须校验证书链、应用身份、环境、挑战绑定、断言和递增计数器。两个平台的 `verifyOnServer` 都由宿主接入自己的验证服务。
 

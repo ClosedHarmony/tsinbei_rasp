@@ -1,4 +1,8 @@
-# Aptabase integration: `Aptabase.instance.rasp`
+# Archived integration for 0.1
+
+For current projects use [ClosedHarmony/aptabase_flutter](https://github.com/ClosedHarmony/aptabase_flutter) and `Aptabase.rasp`. The historical patch below overwrites SDK files. Do not apply it to a current checkout.
+
+此目录仅保留 0.1 版集成记录。新项目请直接使用独立的 `aptabase_flutter` 仓库。
 
 RASP ships inside the forked Aptabase SDK ([ClosedHarmony/aptabase_flutter]) as a facade over
 this package. The dependency chain is:

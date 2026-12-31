@@ -19,7 +19,7 @@ Read `engine.health` for the current state. A mobile `start` can return during `
 
 ## Evidence
 
-The independent [Node.js verifier](verifier/README.md) handles App Attest enrollment and assertions. Local tests exercise software signatures and replay rejection. Apple device enrollment remains unverified.
+The independent [Node.js verifier](verifier/README.md) handles Android Key Attestation and Apple App Attest enrollment and assertions. Tests exercise untrusted certificates, software signatures and replay rejection. Successful hardware proofs remain unverified.
 
 `attestApple` requires the App Attest entitlement and a supported iOS device. Supply a server-issued challenge and a `verifyOnServer` callback. Enroll once without `keyId`, then use the server-accepted key ID for assertions. The server verifies Apple's attestation chain, app identity, environment and challenge binding at enrollment, then verifies each assertion over the new challenge and enforces an increasing counter. Do not enroll on every launch. Neither adapter grants local privileges or supplies a hosted verifier.
 
@@ -35,7 +35,7 @@ Run `cargo test --locked --manifest-path rust/rasp-core/Cargo.toml` and `flutter
 |---|---|---|
 | Windows | `./build-desktop.ps1` | x64 Flutter + DLL, ARM64 cross-built in CI, no ARM64 device test |
 | Linux | `bash build-desktop.sh` | x64 Flutter + SO in CI, ARM64 Rust ABI in CI, no GTK app run |
-| Android | `./build-android.ps1` with cargo-ndk | 3 ABIs and Kotlin compilation, no device proof test |
+| Android | `./build-android.ps1` with cargo-ndk | 3 ABIs built. API 35 x86_64 emulator detected a package mismatch across two starts. No hardware proof test |
 | iOS / macOS | `bash build-ios.sh` / `bash build-desktop.sh` on Mac | CI-built iOS ARM64, universal simulator and universal macOS XCFrameworks. No physical device validation |
 | HarmonyOS NEXT | `./build-ohos.ps1` then build the HAR in a Flutter OHOS host | ARM64 Rust + ArkTS HAR compiled, no device run. Shared Unix probes are limited by sandbox access. Use `DesktopConfig.expectedSigner` for the bundle certificate SHA-256 fingerprint. |
 | Web | No engine | Unsupported |
