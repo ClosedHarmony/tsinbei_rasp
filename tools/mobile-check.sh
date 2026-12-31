@@ -14,9 +14,12 @@ else
   tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
   host=$("$(dirname "$tools")/aapt" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
   # Build Tools 37 uses a scheme prefix (V2 Signer:) instead of Signer #1.
-  digest=$("$tools" verify --print-certs "$apk" | awk '/^(Signer #1|V[0-9.]+ Signer:) certificate SHA-256 digest:/ {print $NF}' | sort -u)
+  read_signer() {
+    "$tools" verify --print-certs "$apk" | awk '/^(Signer #1|V[0-9.]+ Signer:) certificate SHA-256 digest:/ {print $NF}' | sort -u
+  }
+  digest=$(read_signer)
   [[ $digest =~ ^[a-fA-F0-9]{64}$ ]] || { echo 'Expected one debug APK certificate SHA-256 digest' >&2; exit 1; }
-  pin=$(printf '%s' "$digest" | xxd -r -p | openssl base64 -A)
+  pin=$(python3 -c 'import base64,sys; print(base64.b64encode(bytes.fromhex(sys.argv[1])).decode())' "$digest")
 fi
 [[ $host =~ ^[[:alnum:]_.-]+$ ]] || { echo 'Unable to identify the generated host' >&2; exit 1; }
 extract_samples() {
@@ -50,7 +53,12 @@ finally:
     proc.wait(timeout=15)
 PY
 else
-  flutter test integration_test/scan_test.dart -d "$1" -r expanded "${defines[@]}" | tee scan.log
+  status=0
+  flutter test integration_test/scan_test.dart -d "$1" -r expanded "${defines[@]}" | tee scan.log || status=$?
+  # flutter test builds another APK. Reject a changed signing identity even if
+  # the application reported no mismatch.
+  [[ $(read_signer) == "$digest" ]] || { echo 'Test APK signer differs from control APK' >&2; exit 1; }
+  if (( status )); then exit "$status"; fi
 fi
 extract_samples
 trap - EXIT

@@ -67,7 +67,6 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           flutter create --platforms=android .
-          flutter build apk --debug
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - if: runner.os == 'Linux'
         uses: reactivecircus/android-emulator-runner@v2
@@ -76,7 +75,9 @@ jobs:
           arch: x86_64
           target: default
           working-directory: tsinbei_rasp/example
-          script: bash ../../tools/mobile-check.sh emulator-5554
+          script: |
+            flutter build apk --debug -t integration_test/scan_test.dart
+            bash ../../tools/mobile-check.sh emulator-5554
       - uses: actions/upload-artifact@v4
         if: always()
         with:
