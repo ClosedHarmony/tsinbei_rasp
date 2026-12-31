@@ -49,12 +49,14 @@ Run `cargo test --locked --manifest-path rust/rasp-core/Cargo.toml` and `flutter
 |---|---|---|
 | Windows | `./build-desktop.ps1` | Packaged x64 Flutter app tested, ARM64 cross-built in CI, no ARM64 device test |
 | Linux | `bash build-desktop.sh` | Packaged x64 Flutter app tested under Xvfb, ARM64 Rust ABI in CI |
-| Android | `./build-android.ps1` with cargo-ndk | 3 ABIs built. API 35 x86_64 emulator detected a package mismatch across two starts. No hardware proof test |
+| Android | `./build-android.ps1` with cargo-ndk | 3 ABIs built. API 35 x86_64 emulator passed package and certificate controls and 30 minutes of foreground scans. Hardware proof unverified on devices |
 | macOS | `bash build-desktop.sh` on Mac | Universal dylib. Packaged Flutter app detected an executable hash mismatch on a macOS CI runner without DYLD_LIBRARY_PATH |
-| iOS | `bash build-ios.sh` on Mac | ARM64 device and universal simulator libraries built. Simulator app linked. No physical device validation |
+| iOS | `bash build-ios.sh` on Mac | ARM64 device and universal simulator libraries built. Simulator passed bundle ID controls and 30 minutes of foreground scans. No physical device validation |
 | HarmonyOS NEXT | `./build-ohos.ps1 -FlutterHar /path/to/flutter.har -OutputDirectory artifacts/ohos` | ARM64 Rust + unsigned release HAR compiled, no device run. Shared Unix probes are limited by sandbox access. Use `DesktopConfig.expectedSigner` for the bundle certificate SHA-256 fingerprint. |
 | Web | No engine | Unsupported |
 
 The HAR build requires Windows PowerShell Core 7, `ohpm`, `hvigorw`, `OHOS_HOME` pointing to the OpenHarmony SDK directory and the Rust `aarch64-unknown-linux-ohos` target with the SDK linker and sysroot. The host provides `@ohos/flutter_ohos`. The [unsigned HAR](artifacts/ohos/tsinbei_rasp.har) excludes the Flutter runtime. CI checks its entry point and native library against the checkout. Review device results before tagging.
+
+[Mobile run 53024090564](https://github.com/ClosedHarmony/tsinbei_rasp/actions/runs/53024090564) at `073b168` recorded two intentional mismatches, 20 matching starts and 60 foreground samples per platform. Android returned `degraded` with 14 periodic reports. iOS returned `findings` with 15. Both hosts retained emulator and runtime warnings.
 
 `blockScreenCapture` requests Android window protection. iOS supports capture notifications only. Enabling blocking on other platforms throws `UnsupportedPlatformException`.

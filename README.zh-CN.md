@@ -10,11 +10,13 @@
 
 生成 Android 或 iOS 示例宿主后，在示例目录运行 `flutter test integration_test/scan_test.dart -d DEVICE_ID --dart-define=SCAN_RUNS=10 -r expanded`。每条 `RASP_SAMPLE` 包含从调用开始到启动返回和健康状态确定的微秒数、进程常驻内存字节数及原因码。测试故意使用错误应用标识，各轮共用一个进程。
 
-Windows、Linux 和 macOS 已通过打包应用的错误哈希检测测试，iOS 模拟器宿主已链接。`blockScreenCapture` 仅支持 Android。iOS 可监听截屏与录屏通知，不能保证阻止截屏。
+Windows、Linux 和 macOS 已通过打包应用的错误哈希检测测试。`blockScreenCapture` 仅支持 Android。iOS 可监听截屏与录屏通知，不能保证阻止截屏。
+
+提交 `073b168` 的[移动端实测](https://github.com/ClosedHarmony/tsinbei_rasp/actions/runs/53024090564)通过了 Android API 35 x86_64 模拟器的包名及签名证书对照、iOS 模拟器的 Bundle ID 对照。两端各完成 2 次故意错配、20 次匹配启动和 30 分钟前台运行，各取得 60 条定时样本。Android 收到 14 次周期报告，状态为 `degraded`。iOS 收到 15 次，状态为 `findings`。两端均保留模拟器和运行时告警，尚未验证真机硬件证明。
 
 HarmonyOS NEXT 使用 PowerShell 7、Huawei SDK、`ohpm`、`hvigorw` 和配置好链接器与 sysroot 的 Rust `aarch64-unknown-linux-ohos` 目标。执行 `./build-ohos.ps1 -FlutterHar /path/to/flutter.har -OutputDirectory artifacts/ohos` 可生成[未签名的 release HAR](artifacts/ohos/tsinbei_rasp.har)，Flutter 运行时由宿主提供。
 
-[独立 Node.js 验证器](verifier/README.md)提供 Android 证书链校验和 Apple App Attest 注册及断言接口。已测试不受信任的证书链、软件签名、重放拒绝与计数器检查。Android API 35 x86_64 模拟器已验证两轮启动和包名错配检测，尚未验证真机证明。
+[独立 Node.js 验证器](verifier/README.md)提供 Android 证书链校验和 Apple App Attest 注册及断言接口。已测试不受信任的证书链、软件签名、重放拒绝与计数器检查。
 
 `attestApple` 需要 App Attest 权限和支持的 iOS 真机。首次注册不传 `keyId`，后续使用服务端接受的密钥标识发起断言。服务端必须校验证书链、应用身份、环境、挑战绑定、断言和递增计数器。两个平台的 `verifyOnServer` 都由宿主接入自己的验证服务。
 
