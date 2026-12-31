@@ -54,6 +54,9 @@ jobs:
         if: runner.os != 'macOS'
         shell: bash
         run: |
+          # The benchmark loads an absolute path. The Flutter test's loader
+          # override would introduce an extra environment finding on Linux.
+          unset LD_LIBRARY_PATH
           case "$RUNNER_OS-$RUNNER_ARCH" in
             Windows-X64) python tools/benchmark.py tsinbei_rasp/prebuilt/x64/rasp_core.dll ;;
             Linux-X64) python3 tools/benchmark.py tsinbei_rasp/prebuilt/x64/librasp_core.so ;;
